@@ -22,7 +22,7 @@
     </div>
 
     <!-- Storefront Footer -->
-    <footer class="bg-navy-950 text-slate-400 text-xs border-t border-slate-800 mt-20">
+    <footer class="bg-navy-950 text-slate-400 text-xs border-t border-slate-800 ">
         <div class="px-6 py-5">
             
             <!-- TOP ROW: 2 Columns (Left: Brand Identity & Store Info, Right: Newsletter & Social Media) -->

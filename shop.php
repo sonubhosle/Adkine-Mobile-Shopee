@@ -274,7 +274,7 @@ require_once __DIR__ . '/includes/header.php';
             <?php else: ?>
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                     <?php foreach ($products as $prod): ?>
-                        <div class="group bg-white rounded-3xl border border-slate-200/80 hover:border-slate-300 hover:shadow-xl hover:shadow-slate-200/50 transition flex flex-col p-5 relative">
+                        <div class="group bg-white rounded-3xl border border-slate-200/80 hover:border-slate-300 hover:shadow-xl hover:shadow-slate-200/50 transition flex flex-col p-5 relative max-w-xs mx-auto">
                             <div class="flex justify-between items-center mb-3">
                                 <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
                                     <?= e($prod['brand_name'] ?? 'Brand') ?>
@@ -287,13 +287,21 @@ require_once __DIR__ . '/includes/header.php';
                             </div>
 
                             <a href="<?= url('/product.php?slug=' . $prod['slug']) ?>" class="w-full h-44 rounded-2xl bg-slate-50 flex items-center justify-center p-4 group-hover:scale-102 transition overflow-hidden focus-visible:ring-2 focus-visible:ring-blue-600" aria-label="View details of <?= e($prod['name']) ?>">
-                                <?php if (!empty($prod['thumbnail']) && file_exists(__DIR__ . '/uploads/products/' . $prod['thumbnail'])): ?>
-                                    <img src="<?= url('/uploads/products/' . $prod['thumbnail']) ?>" alt="<?= e($prod['name']) ?> - <?= e($prod['category_name'] ?? 'Electronics') ?> Online" loading="lazy" decoding="async" class="max-h-36 max-w-full object-contain">
-                                <?php else: ?>
-                                    <div class="w-20 h-20 rounded-2xl bg-white shadow-xs border border-slate-100 flex items-center justify-center text-blue-600" aria-hidden="true">
-                                        <i data-lucide="smartphone" class="w-10 h-10"></i>
-                                    </div>
-                                <?php endif; ?>
+                                <?php
+        // Normalize thumbnail path (remove leading slash if present)
+        $thumb = $prod['thumbnail'] ?? '';
+        if (is_string($thumb) && str_starts_with($thumb, '/')) {
+            $thumb = ltrim($thumb, '/');
+        }
+        $thumbPath = __DIR__ . '/' . $thumb;
+        if (!empty($thumb) && file_exists($thumbPath)):
+    ?>
+        <img src="<?= url($thumb) ?>" alt="<?= e($prod['name']) ?> - <?= e($prod['category_name'] ?? 'Electronics') ?> Online" loading="lazy" decoding="async" class="max-h-48 max-w-full object-contain">
+    <?php else: ?>
+        <div class="w-20 h-20 rounded-2xl bg-white shadow-xs border border-slate-100 flex items-center justify-center text-blue-600" aria-hidden="true">
+            <i data-lucide="smartphone" class="w-10 h-10"></i>
+        </div>
+    <?php endif; ?>
                             </a>
 
                             <div class="mt-4 flex-1 flex flex-col justify-between">
@@ -304,9 +312,9 @@ require_once __DIR__ . '/includes/header.php';
                                             <?= e($prod['name']) ?>
                                         </a>
                                     </h3>
-                                    <p class="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                                        <?= e($prod['short_desc'] ?? '') ?>
-                                    </p>
+                                    <div class="text-xs text-slate-500 mt-1">
+                                        Stock: <?= e($prod['stock'] ?? 'N/A') ?>
+                                    </div>
                                 </div>
 
                                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">

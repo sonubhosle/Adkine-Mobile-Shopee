@@ -320,6 +320,37 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
             background-color: #ffffff !important;
             background: #ffffff !important;
         }
+
+        /* ── Google Translate Widget (Top Header Right) ── */
+        .goog-te-banner-frame.skiptranslate,
+        .VIpgJd-ZVi9od-ORHb-OEVmcd,
+        .goog-te-gadget-icon,
+        .goog-logo-link {
+            display: none !important;
+        }
+        #google_translate_element .goog-te-gadget {
+            font-size: 0 !important;
+            color: transparent !important;
+            line-height: 1 !important;
+        }
+        #google_translate_element .goog-te-gadget > span {
+            display: none !important;
+        }
+        #google_translate_element .goog-te-combo {
+            background-color: #0f172a !important;
+            color: #e2e8f0 !important;
+            border: 1px solid #334155 !important;
+            border-radius: 0.375rem !important;
+            padding: 0.2rem 0.5rem !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            line-height: 1.25 !important;
+            cursor: pointer;
+            margin: 0 !important;
+        }
+        #google_translate_element .goog-te-combo option[value=""] {
+            display: none;
+        }
     </style>
 </head>
 <body class="flex flex-col min-h-screen text-slate-800 antialiased selection:bg-indigo-500 selection:text-white overflow-x-hidden">
@@ -398,25 +429,39 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
                 </div>
             </div>
 
-            <!-- Utility Links on Right -->
-            <div class="hidden md:flex items-center gap-3 sm:gap-4 text-[11px] sm:text-xs shrink-0">
-                <a href="tel:<?= preg_replace('/\s+/', '', setting('site_phone', '+91 98765 43210')) ?>" class="text-slate-300 hover:text-amber-400 transition flex items-center gap-1.5">
-                    <i data-lucide="phone-call" class="w-3.5 h-3.5 text-amber-400"></i>
-                    <span class="font-semibold"><?= e(setting('site_phone', '+91 98765 43210')) ?></span>
-                </a>
-                <span class="text-slate-700">|</span>
-                <a href="<?= url('/repair-track.php') ?>" class="text-slate-300 hover:text-white transition flex items-center gap-1.5 group">
-                    <i data-lucide="wrench" class="w-3.5 h-3.5 text-blue-400 group-hover:rotate-45 transition duration-200"></i>
-                    <span>Track Repair</span>
-                </a>
-                <span class="text-slate-700">|</span>
-                <a href="<?= url('/admin/index.php') ?>" class="text-slate-400 hover:text-blue-300 transition flex items-center gap-1.5">
-                    <i data-lucide="shield" class="w-3.5 h-3.5 text-slate-500"></i>
-                    <span>Staff ERP</span>
-                </a>
+            <!-- Utility Links & Google Translate on Right -->
+            <div class="flex items-center gap-3 sm:gap-4 text-[11px] sm:text-xs shrink-0">
+                <div class="hidden md:flex items-center gap-3 sm:gap-4">
+                    <a href="tel:<?= preg_replace('/\s+/', '', setting('site_phone', '+91 98765 43210')) ?>" class="text-slate-300 hover:text-amber-400 transition flex items-center gap-1.5">
+                        <i data-lucide="phone-call" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span class="font-semibold"><?= e(setting('site_phone', '+91 98765 43210')) ?></span>
+                    </a>
+                    <span class="text-slate-700">|</span>
+                    <a href="<?= url('/repair-track.php') ?>" class="text-slate-300 hover:text-white transition flex items-center gap-1.5 group">
+                        <i data-lucide="wrench" class="w-3.5 h-3.5 text-blue-400 group-hover:rotate-45 transition duration-200"></i>
+                        <span>Track Repair</span>
+                    </a>
+                    <span class="text-slate-700">|</span>
+                    <a href="<?= url('/admin/index.php') ?>" class="text-slate-400 hover:text-blue-300 transition flex items-center gap-1.5">
+                        <i data-lucide="shield" class="w-3.5 h-3.5 text-slate-500"></i>
+                        <span>Staff ERP</span>
+                    </a>
+                    <span class="text-slate-700">|</span>
+                </div>
+                <div id="google_translate_element" class="shrink-0"></div>
             </div>
         </div>
     </div>
+    <script>
+        function googleTranslateElementInit() {
+            new google.translate.TranslateElement({
+                pageLanguage: 'en',
+                includedLanguages: 'en,mr',
+                autoDisplay: false
+            }, 'google_translate_element');
+        }
+    </script>
+    <script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
     <!-- Main Navigation Header -->
     <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
@@ -459,9 +504,6 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
 
                 <!-- Right Action & Navigation Hub: Equal Spacing (gap-4) & Matching Heights (h-10) -->
                 <div class="flex items-center gap-3 sm:gap-4 shrink-0">
-                    <?= language_switcher('flex items-center gap-1 border border-slate-200 rounded-lg p-0.5') ?>
-               
-
                     <!-- Search Input with Live Autocomplete Suggestions -->
                     <form action="<?= url('/shop.php') ?>" method="GET" role="search" id="desktopSearchForm"
                         class="hidden md:flex relative items-center w-52 lg:w-64 xl:w-80 group">

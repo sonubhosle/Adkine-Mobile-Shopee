@@ -77,5 +77,8 @@
         </div>
     </header>
 
+    <!-- Flash Notifications Component (React-style Toast) -->
+    <?php require __DIR__ . '/toast.php'; ?>
+
     <!-- Main Container -->
     <main id="techMainContent" tabindex="-1" class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 focus:outline-none">

@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/notification-service.php';
 
 session_init();
 require_auth();
@@ -10,6 +11,7 @@ require_auth();
 $userId = auth_id();
 $user = db_fetch_one("SELECT * FROM users WHERE id = ?", [$userId]);
 $addresses = db_fetch_all("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC", [$userId]);
+$preferences = notification_preferences($userId);
 
 $pageTitle = 'My Profile & Addresses';
 $robotsMeta = 'noindex, nofollow';
@@ -71,6 +73,40 @@ require_once __DIR__ . '/includes/header.php';
                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs transition">
                         Update Password
                     </button>
+                </form>
+            </div>
+
+            <!-- Notifications & Security Card -->
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-5">
+                <div class="border-b border-slate-100 pb-3">
+                    <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Notifications &amp; Security</h2>
+                    <p class="mt-1 text-xs text-slate-500">Choose how you receive store messages in English or Marathi.</p>
+                </div>
+                <form action="<?= url('/actions/notification-preferences-update.php') ?>" method="POST" class="space-y-5">
+                    <?= csrf_field() ?>
+                    <div>
+                        <label for="notification_language" class="block text-xs font-bold text-slate-700 mb-1.5">Notification language / सूचना भाषा</label>
+                        <select id="notification_language" name="preferred_language" class="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-white">
+                            <option value="en" <?= $preferences['preferred_language'] === 'en' ? 'selected' : '' ?>>English</option>
+                            <option value="mr" <?= $preferences['preferred_language'] === 'mr' ? 'selected' : '' ?>>मराठी</option>
+                        </select>
+                    </div>
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-4">
+                            <div><p class="text-xs font-bold text-slate-800">Order &amp; repair updates / ऑर्डर व दुरुस्ती अपडेट</p><p class="text-[11px] text-slate-500">Status, delivery and service updates.</p></div>
+                            <div class="flex gap-3 text-[11px] font-semibold text-slate-600"><label class="flex items-center gap-1"><input type="checkbox" name="email_updates" value="1" <?= $preferences['email_updates'] ? 'checked' : '' ?>> Email</label><label class="flex items-center gap-1"><input type="checkbox" name="sms_updates" value="1" <?= $preferences['sms_updates'] ? 'checked' : '' ?>> SMS</label></div>
+                        </div>
+                        <div class="flex items-start justify-between gap-4 border-t border-slate-100 pt-3">
+                            <div><p class="text-xs font-bold text-slate-800">Offers &amp; marketing / ऑफर व जाहिराती</p><p class="text-[11px] text-slate-500">New products, coupons and special deals. Optional.</p></div>
+                            <div class="flex gap-3 text-[11px] font-semibold text-slate-600"><label class="flex items-center gap-1"><input type="checkbox" name="email_marketing" value="1" <?= $preferences['email_marketing'] ? 'checked' : '' ?>> Email</label><label class="flex items-center gap-1"><input type="checkbox" name="sms_marketing" value="1" <?= $preferences['sms_marketing'] ? 'checked' : '' ?>> SMS</label></div>
+                        </div>
+                    </div>
+                    <div class="rounded-2xl bg-indigo-50 border border-indigo-100 p-4 space-y-3">
+                        <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="two_factor_enabled" value="1" class="mt-0.5 rounded text-indigo-600" <?= !empty($user['two_factor_enabled']) ? 'checked' : '' ?>><span><span class="block text-xs font-extrabold text-indigo-950">Two-step verification / द्वि-स्तरीय पडताळणी</span><span class="block mt-0.5 text-[11px] text-indigo-800">Ask for a one-time code at every sign-in. The code is always sent by email.</span></span></label>
+                        <label class="ml-6 flex items-center gap-2 text-[11px] font-semibold text-indigo-900 cursor-pointer"><input type="checkbox" name="sms_security" value="1" class="rounded text-indigo-600" <?= $preferences['sms_security'] ? 'checked' : '' ?>> Also send sign-in and password-reset codes by SMS / SMS नेही कोड पाठवा</label>
+                        <p class="text-[10px] leading-relaxed text-indigo-700">Security notices and account recovery email cannot be switched off.</p>
+                    </div>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition">Save notification preferences</button>
                 </form>
             </div>
         </div>

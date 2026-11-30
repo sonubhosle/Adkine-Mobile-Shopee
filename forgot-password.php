@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/mailer.php';
+require_once __DIR__ . '/includes/notification-service.php';
 
 session_init();
 
@@ -32,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('/forgot-password.php');
     }
 
-    $user = db_fetch_one("SELECT id, email FROM users WHERE email = ? LIMIT 1", [$email]);
+    $user = db_fetch_one("SELECT id, email, phone FROM users WHERE email = ? LIMIT 1", [$email]);
     if ($user) {
         $code = (string)random_int(100000, 999999);
         $storeName = htmlspecialchars(SMTP_FROM_NAME, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -71,6 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 t('Your password reset code is') . " {$code}.\n\n" . t('This code expires in') . ' 15 ' . t('minutes') . '. ' . t('Do not share it with anyone.') . ' ' . t('If you did not request a password reset, you can ignore this email.'),
                 $htmlBody
             );
+            $preferences = notification_preferences((int) $user['id']);
+            if (!empty($preferences['sms_security']) && !empty($user['phone'])) {
+                $smsCopy = notification_copy('password_reset', $preferences['preferred_language'], ['code' => $code, 'minutes' => 15]);
+                try {
+                    send_sms_notification($user['phone'], $smsCopy['message']);
+                } catch (RuntimeException $exception) {
+                    error_log('Password reset SMS delivery failed: ' . $exception->getMessage());
+                }
+            }
         } catch (RuntimeException $exception) {
             error_log('Password reset email delivery failed: ' . $exception->getMessage());
             $errorMessage = APP_DEBUG

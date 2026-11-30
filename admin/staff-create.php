@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Validate
     if ($name === '')                              $errors['name']     = 'Full name is required.';
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'A valid email address is required.';
-    if (!in_array($role, ['admin', 'manager', 'technician'], true))  $errors['role']  = 'Please select a valid role.';
+    if (!in_array($role, ['admin', 'manager', 'technician', 'delivery_agent'], true))  $errors['role']  = 'Please select a valid role.';
     if (strlen($password) < 8)                     $errors['password'] = 'Password must be at least 8 characters.';
     if ($password !== $confirm)                    $errors['confirm']  = 'Passwords do not match.';
 
@@ -114,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <option value="admin"       <?= $old['role'] === 'admin'       ? 'selected' : '' ?>>Admin</option>
                     <option value="manager"     <?= $old['role'] === 'manager'     ? 'selected' : '' ?>>Manager</option>
                     <option value="technician"  <?= $old['role'] === 'technician'  ? 'selected' : '' ?>>Technician</option>
+                    <option value="delivery_agent" <?= $old['role'] === 'delivery_agent' ? 'selected' : '' ?>>Delivery Agent</option>
                 </select>
                 <?php if (isset($errors['role'])): ?>
                     <p class="mt-1 text-xs text-rose-600"><?= e($errors['role']) ?></p>

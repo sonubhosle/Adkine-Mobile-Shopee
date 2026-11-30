@@ -646,6 +646,12 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
                                         </a>
                                     <?php endif; ?>
 
+                                    <?php if (has_role('delivery_agent')): ?>
+                                        <a href="<?= url('/delivery/index.php') ?>" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-indigo-600 hover:bg-indigo-50 hover:translate-x-1 transition-all duration-150">
+                                            <i data-lucide="truck" class="w-4 h-4"></i> Delivery Portal
+                                        </a>
+                                    <?php endif; ?>
+
                                     <a href="<?= url('/repair-track.php') ?>" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-blue-600 hover:bg-indigo-50 hover:translate-x-1 transition-all duration-150">
                                         <i data-lucide="search" class="w-4 h-4 text-blue-600"></i>
                                         <span>Track Repair Ticket</span>

@@ -54,6 +54,45 @@ function razorpay_create_order(string $receiptId, float $amount, array $notes = 
     return is_array($data) ? $data : [];
 }
 
+function razorpay_create_payment_link(string $referenceId, float $amount, array $customer, array $notes = []): array
+{
+    if (!razorpay_is_configured() || !function_exists('curl_init')) {
+        throw new RuntimeException('Razorpay payment links are not available on this server.');
+    }
+
+    $payload = json_encode([
+        'reference_id' => substr($referenceId, 0, 40),
+        'amount' => (int) round($amount * 100),
+        'currency' => 'INR',
+        'accept_partial' => false,
+        'description' => 'Payment on delivery for order ' . ($notes['order_number'] ?? ''),
+        'customer' => $customer,
+        'notify' => ['sms' => false, 'email' => false],
+        'reminder_enable' => false,
+        'expire_by' => time() + 86400,
+        'notes' => $notes,
+    ], JSON_UNESCAPED_SLASHES);
+
+    $ch = curl_init('https://api.razorpay.com/v1/payment_links');
+    curl_setopt($ch, CURLOPT_USERPWD, RAZORPAY_KEY_ID . ':' . RAZORPAY_KEY_SECRET);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+
+    $data = is_string($response) ? json_decode($response, true) : null;
+    if ($error !== '' || $httpCode < 200 || $httpCode >= 300 || !is_array($data) || empty($data['id']) || empty($data['short_url'])) {
+        throw new RuntimeException('Unable to create the Razorpay payment link.');
+    }
+    return $data;
+}
+
 function razorpay_verify_signature(string $orderId, string $paymentId, string $signature): bool
 {
     if (!defined('RAZORPAY_KEY_SECRET') || empty(RAZORPAY_KEY_SECRET)) {

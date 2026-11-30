@@ -4,6 +4,8 @@
  */
 
 require_once __DIR__ . '/../includes/admin-header.php';
+require_once __DIR__ . '/../includes/notification-service.php';
+require_once __DIR__ . '/../includes/delivery-confirmation.php';
 
 $validStatuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
@@ -21,10 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         set_flash('error', 'Invalid order or status.');
         redirect(url('/admin/orders.php'));
     }
+    if ($newStatus === 'delivered') {
+        set_flash('error', 'Only the assigned delivery agent can mark an order as delivered.');
+        redirect(url('/admin/orders.php'));
+    }
 
-    $order = db_fetch_one("SELECT id, order_status FROM orders WHERE id = ?", [$orderId]);
+    $order = db_fetch_one("SELECT id, user_id, order_number, order_status FROM orders WHERE id = ?", [$orderId]);
     if (!$order) {
         set_flash('error', 'Order not found.');
+        redirect(url('/admin/orders.php'));
+    }
+    if ($newStatus === 'cancelled' && !in_array($order['order_status'], ['pending', 'processing'], true)) {
+        set_flash('error', 'Shipped or delivered orders must be handled as returns, not cancellations.');
         redirect(url('/admin/orders.php'));
     }
 
@@ -34,6 +44,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
          VALUES (?, ?, ?, ?, ?, NOW())",
         [$orderId, $order['order_status'], $newStatus, $comment, auth_id()]
     );
+    if ($order['order_status'] !== $newStatus) {
+        deliver_customer_update((int) $order['user_id'], 'order_update', [
+            'reference' => $order['order_number'],
+            'status' => $newStatus,
+        ]);
+    }
+
+    $deliveryCodeProblem = false;
+    if ($newStatus === 'shipped' && $order['order_status'] !== 'shipped') {
+        try {
+            send_delivery_confirmation_code($order);
+        } catch (RuntimeException $e) {
+            error_log('Delivery code email failed: ' . $e->getMessage());
+            $deliveryCodeProblem = true;
+        }
+    }
+
 
     // If order was cancelled, restore inventory
     if ($newStatus === 'cancelled' && $order['order_status'] !== 'cancelled') {
@@ -51,7 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         }
     }
 
-    set_flash('success', 'Order status updated successfully.');
+    if ($deliveryCodeProblem) {
+        set_flash('error', 'Order status was updated, but the delivery code could not be emailed to the customer.');
+    } else {
+        set_flash('success', 'Order status updated successfully.' . ($newStatus === 'shipped' && $order['order_status'] !== 'shipped' ? ' A delivery code was emailed to the customer.' : ''));
+    }
     redirect(url('/admin/orders.php'));
 }
 
@@ -93,10 +124,12 @@ $listParams   = array_merge($params, [$limit, $offset]);
 $orders = db_fetch_all(
     "SELECT o.id, o.order_number, o.total_amount AS grand_total, o.order_status, o.payment_status, o.created_at,
             u.full_name AS customer_name, u.email AS customer_email,
+            MAX(odc.confirmed_at) AS delivery_confirmed_at,
             COUNT(oi.id) AS item_count
      FROM orders o
      JOIN users u ON u.id = o.user_id
      LEFT JOIN order_items oi ON oi.order_id = o.id
+     LEFT JOIN order_delivery_confirmations odc ON odc.order_id = o.id
      $where
      GROUP BY o.id
      ORDER BY o.created_at DESC
@@ -181,6 +214,7 @@ function ordersQs(int $page, string $search, string $status): string
                     <th class="px-4 py-3 text-right">Total</th>
                     <th class="px-4 py-3">Payment</th>
                     <th class="px-4 py-3">Status</th>
+                    <th class="px-4 py-3">Receipt</th>
                     <th class="px-4 py-3">Date</th>
                     <th class="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -207,6 +241,16 @@ function ordersQs(int $page, string $search, string $status): string
                     <td class="px-4 py-3">
                         <?= orderStatusBadge($order['order_status']) ?>
                     </td>
+                    <td class="px-4 py-3 text-xs">
+                        <?php if ($order['order_status'] !== 'delivered'): ?>
+                            <span class="text-slate-400">—</span>
+                        <?php elseif (!empty($order['delivery_confirmed_at'])): ?>
+                            <span class="font-semibold text-emerald-700">Customer confirmed</span>
+                            <span class="block text-[10px] text-slate-400"><?= date('d M Y, h:i A', strtotime($order['delivery_confirmed_at'])) ?></span>
+                        <?php else: ?>
+                            <span class="font-semibold text-amber-700">Awaiting customer</span>
+                        <?php endif; ?>
+                    </td>
                     <td class="px-4 py-3 text-xs text-slate-500">
                         <?= date('d M Y', strtotime($order['created_at'])) ?><br>
                         <span class="text-slate-400"><?= date('h:i A', strtotime($order['created_at'])) ?></span>
@@ -219,7 +263,7 @@ function ordersQs(int $page, string $search, string $status): string
                 <?php endforeach; ?>
                 <?php if (!$orders): ?>
                 <tr>
-                    <td colspan="8" class="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colspan="9" class="px-4 py-12 text-center text-sm text-slate-400">
                         <i data-lucide="shopping-bag" class="w-8 h-8 mx-auto text-slate-300 mb-2"></i>
                         No orders found matching your criteria.
                     </td>

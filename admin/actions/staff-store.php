@@ -25,7 +25,7 @@ $errors = [];
 
 if ($name === '')                              $errors[] = 'Full name is required.';
 if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'A valid email address is required.';
-if (!in_array($role, ['admin', 'manager', 'technician'], true))  $errors[] = 'Please select a valid role.';
+if (!in_array($role, ['admin', 'manager', 'technician', 'delivery_agent'], true))  $errors[] = 'Please select a valid role.';
 if (strlen($password) < 8)                     $errors[] = 'Password must be at least 8 characters.';
 if ($password !== $confirm)                    $errors[] = 'Passwords do not match.';
 

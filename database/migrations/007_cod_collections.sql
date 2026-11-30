@@ -1,0 +1,25 @@
+-- COD cash collection and Razorpay doorstep-payment audit trail.
+CREATE TABLE cod_collections (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id INT UNSIGNED NOT NULL,
+    delivery_agent_id INT UNSIGNED NULL,
+    collection_method ENUM('cash', 'razorpay_link') NOT NULL,
+    collection_status ENUM('pending', 'collected', 'verified', 'reconciled', 'failed') NOT NULL DEFAULT 'pending',
+    amount DECIMAL(12,2) NOT NULL,
+    razorpay_payment_link_id VARCHAR(100) NULL,
+    razorpay_payment_id VARCHAR(100) NULL,
+    payment_url VARCHAR(500) NULL,
+    collected_at TIMESTAMP NULL DEFAULT NULL,
+    verified_at TIMESTAMP NULL DEFAULT NULL,
+    reconciled_at TIMESTAMP NULL DEFAULT NULL,
+    reconciled_by INT UNSIGNED NULL,
+    notes VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_cod_collection_order (order_id),
+    UNIQUE KEY uk_cod_collection_link (razorpay_payment_link_id),
+    KEY idx_cod_collection_status (collection_status, collected_at),
+    CONSTRAINT fk_cod_collection_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cod_collection_agent FOREIGN KEY (delivery_agent_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_cod_collection_reconciled_by FOREIGN KEY (reconciled_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

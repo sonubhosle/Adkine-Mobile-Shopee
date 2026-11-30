@@ -95,15 +95,20 @@ if (!empty($product['images'])) {
     }
 }
 
-// Related Products
+// Recommendations: prioritise the same category, then the same brand and
+// featured products. This fallback keeps the section useful for sparse
+// categories while never recommending the item currently being viewed.
 $relatedProducts = db_fetch_all(
-    "SELECT p.*, b.name as brand_name
+    "SELECT p.*, b.name AS brand_name
      FROM products p
      LEFT JOIN brands b ON p.brand_id = b.id
-     WHERE p.is_active = 1 AND p.category_id = ? AND p.id != ?
-     ORDER BY p.is_featured DESC, p.id DESC
+     WHERE p.is_active = 1 AND p.id != ?
+     ORDER BY (p.category_id = ?) DESC,
+              (p.brand_id = ?) DESC,
+              p.is_featured DESC,
+              p.id DESC
      LIMIT 4",
-    [(int)$product['category_id'], $productId]
+    [$productId, (int)$product['category_id'], (int)$product['brand_id']]
 );
 
 // Discount calculation
@@ -458,6 +463,48 @@ require_once __DIR__ . '/includes/header.php';
         </div>
     </div>
 
+    <!-- Recommended Products -->
+    <?php if (!empty($relatedProducts)): ?>
+        <section class="space-y-5" aria-labelledby="recommendedProductsTitle">
+            <div class="flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600">Recommended for you</span>
+                    <h2 id="recommendedProductsTitle" class="text-xl font-black text-slate-900 tracking-tight">You may also like</h2>
+                </div>
+                <a href="<?= url('/shop.php?category=' . $product['category_slug']) ?>" class="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1">
+                    <span>View All</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </a>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+                <?php foreach ($relatedProducts as $rel): ?>
+                    <?php
+                        $relThumb = ltrim((string)($rel['thumbnail'] ?? ''), '/');
+                        $hasRelThumb = !empty($relThumb) && file_exists(__DIR__ . '/' . $relThumb);
+                        $relPrice = ($rel['sale_price'] && $rel['sale_price'] < $rel['base_price']) ? $rel['sale_price'] : $rel['base_price'];
+                    ?>
+                    <a href="<?= url('/product.php?slug=' . $rel['slug']) ?>" class="group bg-white rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-lg transition p-4 flex flex-col">
+                        <div class="h-36 rounded-xl bg-slate-50 flex items-center justify-center p-3 mb-3 overflow-hidden">
+                            <?php if ($hasRelThumb): ?>
+                                <img src="<?= url($relThumb) ?>" alt="<?= e($rel['name']) ?>" loading="lazy" class="max-h-full max-w-full object-contain">
+                            <?php else: ?>
+                                <i data-lucide="smartphone" class="w-10 h-10 text-blue-400"></i>
+                            <?php endif; ?>
+                        </div>
+                        <div class="text-[10px] font-bold text-slate-400 uppercase"><?= e($rel['brand_name'] ?? '') ?></div>
+                        <div class="font-bold text-xs text-slate-900 group-hover:text-blue-600 transition line-clamp-2 mt-0.5 flex-1">
+                            <?= e($rel['name']) ?>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-100 font-extrabold text-sm text-slate-900">
+                            <?= format_currency($relPrice) ?>
+                        </div>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <!-- Description & Technical Specifications -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <!-- Specifications Table -->
@@ -549,47 +596,6 @@ require_once __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </div>
 
-    <!-- Related Products -->
-    <?php if (!empty($relatedProducts)): ?>
-        <div class="space-y-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600">You May Also Like</span>
-                    <h2 class="text-xl font-black text-slate-900 tracking-tight">Similar Products</h2>
-                </div>
-                <a href="<?= url('/shop.php?category=' . $product['category_slug']) ?>" class="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1">
-                    <span>View All</span>
-                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                </a>
-            </div>
-
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-                <?php foreach ($relatedProducts as $rel): ?>
-                    <?php
-                        $relThumb = ltrim((string)($rel['thumbnail'] ?? ''), '/');
-                        $hasRelThumb = !empty($relThumb) && file_exists(__DIR__ . '/' . $relThumb);
-                        $relPrice = ($rel['sale_price'] && $rel['sale_price'] < $rel['base_price']) ? $rel['sale_price'] : $rel['base_price'];
-                    ?>
-                    <a href="<?= url('/product.php?slug=' . $rel['slug']) ?>" class="group bg-white rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-lg transition p-4 flex flex-col">
-                        <div class="h-36 rounded-xl bg-slate-50 flex items-center justify-center p-3 mb-3 overflow-hidden">
-                            <?php if ($hasRelThumb): ?>
-                                <img src="<?= url($relThumb) ?>" alt="<?= e($rel['name']) ?>" loading="lazy" class="max-h-full max-w-full object-contain">
-                            <?php else: ?>
-                                <i data-lucide="smartphone" class="w-10 h-10 text-blue-400"></i>
-                            <?php endif; ?>
-                        </div>
-                        <div class="text-[10px] font-bold text-slate-400 uppercase"><?= e($rel['brand_name'] ?? '') ?></div>
-                        <div class="font-bold text-xs text-slate-900 group-hover:text-blue-600 transition line-clamp-2 mt-0.5 flex-1">
-                            <?= e($rel['name']) ?>
-                        </div>
-                        <div class="mt-2 pt-2 border-t border-slate-100 font-extrabold text-sm text-slate-900">
-                            <?= format_currency($relPrice) ?>
-                        </div>
-                    </a>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    <?php endif; ?>
 </div>
 
 <script>

@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/notification-service.php';
 
 session_init();
 
@@ -18,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $fullName = trim($_POST['full_name'] ?? '');
     $phone = trim($_POST['phone'] ?? '');
-    $email = trim($_POST['email'] ?? '');
+    $email = strtolower(trim($_POST['email'] ?? ''));
     $password = $_POST['password'] ?? '';
     $passwordConfirmation = $_POST['password_confirmation'] ?? '';
 
@@ -55,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $newUserId = db_insert(
         "INSERT INTO users (role_id, full_name, email, phone, password_hash, status, email_verified_at, created_at, updated_at) 
-         VALUES (?, ?, ?, ?, ?, 'active', NOW(), NOW(), NOW())",
+         VALUES (?, ?, ?, ?, ?, 'pending_otp', NULL, NOW(), NOW())",
         [$roleId, $fullName, $email, $phone, $passwordHash]
     );
 
@@ -68,12 +69,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$newUserId]
     );
 
-    if ($newUser) {
-        login_user($newUser);
+    if (!$newUser) {
+        set_flash('error', 'We could not create your account. Please try again.');
+        redirect('/register.php');
     }
 
-    set_flash('success', 'Account created successfully! Welcome to ' . setting('site_name', 'Adkine Mobile Shopee') . '.');
-    redirect('/index.php');
+    $code = (string) random_int(100000, 999999);
+    $registrationOtpId = db_insert(
+        "INSERT INTO user_otps (user_id, email, otp_code, type, expires_at) VALUES (?, ?, ?, 'registration', DATE_ADD(NOW(), INTERVAL ? MINUTE))",
+        [$newUserId, $newUser['email'], password_hash($code, PASSWORD_DEFAULT), OTP_EXPIRY_MINUTES]
+    );
+    $_SESSION['pending_email_verification_user_id'] = $newUserId;
+
+    try {
+        deliver_security_otp($newUser, 'registration', $code, current_language(), false);
+        set_flash('success', 'We sent a verification code to your email address.');
+    } catch (RuntimeException $exception) {
+        error_log('Registration verification delivery failed: ' . $exception->getMessage());
+        db_query('UPDATE user_otps SET is_used = 1 WHERE id = ?', [$registrationOtpId]);
+        set_flash('error', 'Your account was created, but we could not send the verification code. Please use the resend option.');
+    }
+
+    redirect('/verify-email.php');
 }
 
 $pageTitle = 'Create Account';

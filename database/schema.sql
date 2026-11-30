@@ -10,6 +10,9 @@ DROP TABLE IF EXISTS `audit_logs`;
 DROP TABLE IF EXISTS `webhook_events`;
 DROP TABLE IF EXISTS `cart_items`;
 DROP TABLE IF EXISTS `cart`;
+DROP TABLE IF EXISTS `order_delivery_confirmations`;
+DROP TABLE IF EXISTS `cod_collections`;
+DROP TABLE IF EXISTS `order_cancellation_requests`;
 DROP TABLE IF EXISTS `order_items`;
 DROP TABLE IF EXISTS `order_status_history`;
 DROP TABLE IF EXISTS `refunds`;
@@ -375,6 +378,7 @@ CREATE TABLE `orders` (
     `user_id` INT UNSIGNED NOT NULL,
     `shipping_address_id` INT UNSIGNED NULL,
     `billing_address_id` INT UNSIGNED NULL,
+    `delivery_agent_id` INT UNSIGNED NULL,
     `subtotal` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `discount_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `coupon_id` INT UNSIGNED NULL,
@@ -392,11 +396,13 @@ CREATE TABLE `orders` (
     KEY `idx_orders_user` (`user_id`),
     KEY `idx_orders_status` (`order_status`),
     KEY `idx_orders_payment_status` (`payment_status`),
+    KEY `idx_orders_delivery_agent` (`delivery_agent_id`),
     UNIQUE KEY `uk_orders_razorpay_order` (`razorpay_order_id`),
     CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_orders_coupon` FOREIGN KEY (`coupon_id`) REFERENCES `coupons` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_orders_ship_addr` FOREIGN KEY (`shipping_address_id`) REFERENCES `addresses` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_orders_bill_addr` FOREIGN KEY (`billing_address_id`) REFERENCES `addresses` (`id`) ON DELETE SET NULL
+    ,CONSTRAINT `fk_orders_delivery_agent` FOREIGN KEY (`delivery_agent_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 23. Order Items Table
@@ -429,6 +435,36 @@ CREATE TABLE `order_status_history` (
     KEY `idx_osh_order` (`order_id`),
     CONSTRAINT `fk_osh_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_osh_user` FOREIGN KEY (`changed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `order_delivery_confirmations` (
+    `order_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `code_hash` VARCHAR(255) NOT NULL,
+    `attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `expires_at` TIMESTAMP NOT NULL,
+    `sent_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `confirmed_at` TIMESTAMP NULL DEFAULT NULL,
+    `confirmed_by` INT UNSIGNED NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_odc_confirmation` (`confirmed_at`, `expires_at`),
+    CONSTRAINT `fk_odc_order` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_odc_confirmed_by` FOREIGN KEY (`confirmed_by`) REFERENCES `users`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `order_cancellation_requests` (
+    `order_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `requested_by` INT UNSIGNED NOT NULL,
+    `reason` VARCHAR(500) NULL,
+    `status` ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    `reviewed_by` INT UNSIGNED NULL,
+    `review_note` VARCHAR(500) NULL,
+    `requested_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `reviewed_at` TIMESTAMP NULL DEFAULT NULL,
+    KEY `idx_ocr_status` (`status`, `requested_at`),
+    CONSTRAINT `fk_ocr_order` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_ocr_requester` FOREIGN KEY (`requested_by`) REFERENCES `users`(`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_ocr_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 25. Mobile Repairs Table
@@ -600,6 +636,32 @@ CREATE TABLE `payments` (
     CONSTRAINT `fk_pay_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_pay_repair` FOREIGN KEY (`repair_id`) REFERENCES `repairs` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_pay_pos` FOREIGN KEY (`pos_sale_id`) REFERENCES `pos_sales` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 32a. Cash-on-delivery collection audit trail
+CREATE TABLE `cod_collections` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `order_id` INT UNSIGNED NOT NULL,
+    `delivery_agent_id` INT UNSIGNED NULL,
+    `collection_method` ENUM('cash', 'razorpay_link') NOT NULL,
+    `collection_status` ENUM('pending', 'collected', 'verified', 'reconciled', 'failed') NOT NULL DEFAULT 'pending',
+    `amount` DECIMAL(12,2) NOT NULL,
+    `razorpay_payment_link_id` VARCHAR(100) NULL,
+    `razorpay_payment_id` VARCHAR(100) NULL,
+    `payment_url` VARCHAR(500) NULL,
+    `collected_at` TIMESTAMP NULL DEFAULT NULL,
+    `verified_at` TIMESTAMP NULL DEFAULT NULL,
+    `reconciled_at` TIMESTAMP NULL DEFAULT NULL,
+    `reconciled_by` INT UNSIGNED NULL,
+    `notes` VARCHAR(500) NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_cod_collection_order` (`order_id`),
+    UNIQUE KEY `uk_cod_collection_link` (`razorpay_payment_link_id`),
+    KEY `idx_cod_collection_status` (`collection_status`, `collected_at`),
+    CONSTRAINT `fk_cod_collection_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cod_collection_agent` FOREIGN KEY (`delivery_agent_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_cod_collection_reconciled_by` FOREIGN KEY (`reconciled_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 33. Refunds Table

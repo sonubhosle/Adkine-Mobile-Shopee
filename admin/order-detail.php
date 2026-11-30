@@ -4,6 +4,8 @@
  */
 
 require_once __DIR__ . '/../includes/admin-header.php';
+require_once __DIR__ . '/../includes/notification-service.php';
+require_once __DIR__ . '/../includes/delivery-confirmation.php';
 
 $validStatuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
@@ -11,6 +13,48 @@ $id = (int)($_GET['id'] ?? 0);
 if ($id <= 0) {
     set_flash('error', 'Invalid order ID.');
     redirect(url('/admin/orders.php'));
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assign_delivery_agent') {
+    require_csrf();
+    $agentId = (int) ($_POST['delivery_agent_id'] ?? 0);
+    $assignOrder = db_fetch_one('SELECT id, order_status FROM orders WHERE id = ?', [$id]);
+    $agent = db_fetch_one("SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND r.slug = 'delivery_agent' AND u.status = 'active'", [$agentId]);
+    if (!$assignOrder || $assignOrder['order_status'] === 'cancelled') {
+        set_flash('error', 'Cancelled orders cannot be assigned to a delivery agent.');
+    } elseif (!$agent) {
+        set_flash('error', 'Select an active delivery agent.');
+    } else {
+        db_query('UPDATE orders SET delivery_agent_id = ?, updated_at = NOW() WHERE id = ?', [$agentId, $id]);
+        set_flash('success', 'Delivery agent assigned.');
+    }
+    redirect(url('/admin/order-detail.php?id=' . $id));
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'review_cancellation') {
+    require_csrf();
+    $decision = $_POST['decision'] ?? '';
+    $request = db_fetch_one('SELECT * FROM order_cancellation_requests WHERE order_id = ? AND status = \'pending\'', [$id]);
+    $cancelOrder = db_fetch_one('SELECT id, order_status FROM orders WHERE id = ?', [$id]);
+    if (!$request || !$cancelOrder || !in_array($decision, ['approved', 'rejected'], true)) {
+        set_flash('error', 'This cancellation request is no longer available.');
+    } elseif ($decision === 'approved' && !in_array($cancelOrder['order_status'], ['pending', 'processing'], true)) {
+        set_flash('error', 'Cancellation cannot be approved after dispatch.');
+    } else {
+        db_transaction(static function () use ($id, $decision, $cancelOrder): void {
+            db_query('UPDATE order_cancellation_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE order_id = ?', [$decision, auth_id(), $id]);
+            if ($decision === 'approved') {
+                db_query("UPDATE orders SET order_status = 'cancelled', updated_at = NOW() WHERE id = ?", [$id]);
+                db_insert("INSERT INTO order_status_history (order_id, old_status, new_status, comment, changed_by) VALUES (?, ?, 'cancelled', 'Cancellation approved by store.', ?)", [$id, $cancelOrder['order_status'], auth_id()]);
+                require_once __DIR__ . '/../includes/inventory-functions.php';
+                foreach (db_fetch_all('SELECT product_id, variant_id, quantity, unit_price FROM order_items WHERE order_id = ?', [$id]) as $item) {
+                    inventory_add_stock((int)$item['product_id'], $item['variant_id'] ? (int)$item['variant_id'] : null, (int)$item['quantity'], 'order_cancellation', 'ORD-' . $id, (float)$item['unit_price'], 'Restocked from approved cancellation', auth_id());
+                }
+            }
+        });
+        set_flash('success', $decision === 'approved' ? 'Cancellation approved. Stock was restored; process any paid refund from Refunds.' : 'Cancellation request rejected.');
+    }
+    redirect(url('/admin/order-detail.php?id=' . $id));
 }
 
 // ── POST: update_status ───────────────────────────────────────────────────────
@@ -27,11 +71,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         set_flash('error', 'Invalid order status.');
         redirect(url('/admin/order-detail.php?id=' . $id));
     }
+    if ($newStatus === 'delivered') {
+        set_flash('error', 'Only the assigned delivery agent can mark an order as delivered.');
+        redirect(url('/admin/order-detail.php?id=' . $id));
+    }
 
-    $order = db_fetch_one("SELECT id, order_status FROM orders WHERE id = ?", [$id]);
+    $order = db_fetch_one("SELECT id, user_id, order_number, order_status FROM orders WHERE id = ?", [$id]);
     if (!$order) {
         set_flash('error', 'Order not found.');
         redirect(url('/admin/orders.php'));
+    }
+    if ($newStatus === 'cancelled' && !in_array($order['order_status'], ['pending', 'processing'], true)) {
+        set_flash('error', 'Shipped or delivered orders must be handled as returns, not cancellations.');
+        redirect(url('/admin/order-detail.php?id=' . $id));
     }
 
     if ($newStatus === 'cancelled' && $order['order_status'] !== 'cancelled') {
@@ -57,8 +109,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
          VALUES (?, ?, ?, ?, ?, NOW())",
         [$id, $order['order_status'], $newStatus, $comment, auth_id()]
     );
+    if ($order['order_status'] !== $newStatus) {
+        deliver_customer_update((int) $order['user_id'], 'order_update', [
+            'reference' => $order['order_number'],
+            'status' => $newStatus,
+        ]);
+    }
 
-    set_flash('success', 'Order status updated to ' . ucfirst($newStatus) . '.');
+    $deliveryCodeProblem = false;
+    if ($newStatus === 'shipped' && $order['order_status'] !== 'shipped') {
+        try {
+            send_delivery_confirmation_code($order);
+        } catch (RuntimeException $e) {
+            error_log('Delivery code email failed: ' . $e->getMessage());
+            $deliveryCodeProblem = true;
+        }
+    }
+
+    if ($deliveryCodeProblem) {
+        set_flash('error', 'Order status was updated, but the delivery code could not be emailed to the customer.');
+    } else {
+        set_flash('success', 'Order status updated to ' . ucfirst($newStatus) . ($newStatus === 'shipped' && $order['order_status'] !== 'shipped' ? '. A delivery code was emailed to the customer.' : '.'));
+    }
     redirect(url('/admin/order-detail.php?id=' . $id));
 }
 
@@ -66,10 +138,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
 $order = db_fetch_one(
     "SELECT o.*, o.total_amount AS grand_total,
             u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+            da.full_name AS delivery_agent_name,
             a.full_name AS addr_name, a.phone AS addr_phone,
             a.address_line1, a.address_line2, a.city, a.state, a.postal_code AS pincode
      FROM orders o
      JOIN users u ON u.id = o.user_id
+     LEFT JOIN users da ON da.id = o.delivery_agent_id
      LEFT JOIN addresses a ON a.id = o.shipping_address_id
      WHERE o.id = ?",
     [$id]
@@ -92,6 +166,9 @@ $history = db_fetch_all(
      ORDER BY osh.id ASC",
     [$id]
 );
+$deliveryConfirmation = db_fetch_one('SELECT confirmed_at, sent_at, expires_at FROM order_delivery_confirmations WHERE order_id = ? LIMIT 1', [$id]);
+$deliveryAgents = db_fetch_all("SELECT u.id, u.full_name FROM users u JOIN roles r ON r.id = u.role_id WHERE r.slug = 'delivery_agent' AND u.status = 'active' ORDER BY u.full_name");
+$cancellationRequest = db_fetch_one('SELECT ocr.*, u.full_name AS requester_name FROM order_cancellation_requests ocr JOIN users u ON u.id = ocr.requested_by WHERE ocr.order_id = ? LIMIT 1', [$id]);
 
 // ── Badge helpers ─────────────────────────────────────────────────────────────
 function orderStatusBadgeDetail(string $status): string
@@ -167,6 +244,26 @@ function paymentStatusBadgeDetail(string $status): string
                 </div>
             </div>
 
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100"><h2 class="font-bold text-slate-800 text-sm flex items-center gap-2"><i data-lucide="truck" class="w-4 h-4 text-slate-400"></i> Delivery Agent</h2></div>
+                <form method="POST" action="<?= url('/admin/order-detail.php?id=' . $id) ?>" class="px-5 py-4 space-y-3">
+                    <?= csrf_field() ?><input type="hidden" name="action" value="assign_delivery_agent">
+                    <select name="delivery_agent_id" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">Select delivery agent</option>
+                        <?php foreach ($deliveryAgents as $agent): ?><option value="<?= (int) $agent['id'] ?>" <?= (int) ($order['delivery_agent_id'] ?? 0) === (int) $agent['id'] ? 'selected' : '' ?>><?= e($agent['full_name']) ?></option><?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">Assign agent</button>
+                </form>
+            </div>
+
+            <?php if ($cancellationRequest && $cancellationRequest['status'] === 'pending'): ?>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 space-y-3">
+                <h2 class="font-bold text-amber-900 text-sm">Customer cancellation request</h2>
+                <p class="text-xs text-amber-800">Requested by <?= e($cancellationRequest['requester_name']) ?> on <?= date('d M Y, h:i A', strtotime($cancellationRequest['requested_at'])) ?>.</p>
+                <div class="flex gap-2"><form method="POST" action="<?= url('/admin/order-detail.php?id=' . $id) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="review_cancellation"><input type="hidden" name="decision" value="approved"><button class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve cancellation</button></form><form method="POST" action="<?= url('/admin/order-detail.php?id=' . $id) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="review_cancellation"><input type="hidden" name="decision" value="rejected"><button class="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800">Reject</button></form></div>
+            </div>
+            <?php endif; ?>
+
             <!-- Shipping Address Card -->
             <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-100">
@@ -213,7 +310,7 @@ function paymentStatusBadgeDetail(string $status): string
                         <label class="block text-xs font-semibold text-slate-600 mb-1">New Status</label>
                         <select name="order_status"
                                 class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-                            <?php foreach (['pending', 'processing', 'shipped', 'delivered', 'cancelled'] as $s): ?>
+                            <?php foreach (['pending', 'processing', 'shipped', 'cancelled'] as $s): ?>
                                 <option value="<?= e($s) ?>" <?= $order['order_status'] === $s ? 'selected' : '' ?>>
                                     <?= ucfirst($s) ?>
                                 </option>
@@ -232,6 +329,23 @@ function paymentStatusBadgeDetail(string $status): string
                     </button>
                 </form>
             </div>
+
+            <?php if ($order['order_status'] === 'delivered'): ?>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h2 class="font-bold text-slate-800 text-sm flex items-center gap-2"><i data-lucide="mail-check" class="w-4 h-4 text-slate-400"></i> Customer Delivery Confirmation</h2>
+                </div>
+                <div class="px-5 py-4 text-xs text-slate-600 space-y-3">
+                    <?php if (!empty($deliveryConfirmation['confirmed_at'])): ?>
+                        <p class="flex items-center gap-2 font-semibold text-emerald-700"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirmed by customer on <?= date('d M Y, h:i A', strtotime($deliveryConfirmation['confirmed_at'])) ?></p>
+                    <?php elseif ($deliveryConfirmation): ?>
+                        <p>The assigned delivery agent issued a confirmation code on <?= date('d M Y, h:i A', strtotime($deliveryConfirmation['sent_at'])) ?>. It expires <?= date('d M Y, h:i A', strtotime($deliveryConfirmation['expires_at'])) ?>.</p>
+                    <?php else: ?>
+                        <p class="text-amber-700">No confirmation code has been issued. The assigned delivery agent must mark the order as delivered.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
 
         <!-- Right Column -->

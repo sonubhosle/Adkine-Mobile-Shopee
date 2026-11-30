@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/cart-functions.php';
 require_once __DIR__ . '/includes/payment-functions.php';
+require_once __DIR__ . '/includes/cod-functions.php';
 
 session_init();
 require_auth();
@@ -20,6 +21,7 @@ $addresses = db_fetch_all("SELECT * FROM addresses WHERE user_id = ? ORDER BY is
 $user = auth_user();
 $razorpayKey = defined('RAZORPAY_KEY_ID') ? RAZORPAY_KEY_ID : '';
 $razorpayConfigured = razorpay_is_configured();
+$codEligible = cod_customer_is_eligible($userId);
 
 $pageTitle = 'Secure Checkout';
 $robotsMeta = 'noindex, nofollow';
@@ -146,16 +148,23 @@ require_once __DIR__ . '/includes/header.php';
                     </label>
                     <?php endif; ?>
 
+                    <?php if ($codEligible): ?>
                     <label class="p-4 rounded-2xl border border-slate-200 hover:border-blue-500 cursor-pointer transition flex items-center justify-between">
                         <div class="flex items-center gap-3">
                             <input type="radio" name="payment_method" value="cod" <?= !$razorpayConfigured ? 'checked' : '' ?> class="text-blue-600">
                             <div>
                                 <div class="font-bold text-xs text-slate-900">Cash on Delivery (COD)</div>
-                                <p class="text-[11px] text-slate-500 mt-0.5">Pay via cash or UPI to courier upon delivery</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Pay via cash or Razorpay UPI link to courier upon delivery</p>
                             </div>
                         </div>
                         <i data-lucide="banknote" class="w-5 h-5 text-slate-400"></i>
                     </label>
+                    <?php else: ?>
+                    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 text-slate-500">
+                        <div class="font-bold text-xs text-slate-700">Cash on Delivery unlocks after 5 successful prepaid deliveries</div>
+                        <p class="text-[11px] mt-0.5">Complete five paid and delivered online orders to use COD.</p>
+                    </div>
+                    <?php endif; ?>
                 </div>
 
                 <div class="pt-2">

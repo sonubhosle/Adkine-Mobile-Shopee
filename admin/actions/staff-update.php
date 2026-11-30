@@ -44,7 +44,7 @@ $role  = trim((string)($_POST['role']  ?? ''));
 $errors = [];
 if ($name === '')                              $errors[] = 'Full name is required.';
 if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'A valid email is required.';
-if (!in_array($role, ['admin', 'manager', 'technician'], true))  $errors[] = 'Select a valid role.';
+if (!in_array($role, ['admin', 'manager', 'technician', 'delivery_agent'], true))  $errors[] = 'Select a valid role.';
 
 if (empty($errors)) {
     $dup = db_fetch_value("SELECT id FROM users WHERE email = ? AND id != ?", [$email, $id]);

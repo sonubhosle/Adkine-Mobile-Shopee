@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/cart-functions.php';
 require_once __DIR__ . '/../includes/order-functions.php';
 require_once __DIR__ . '/../includes/payment-functions.php';
+require_once __DIR__ . '/../includes/cod-functions.php';
 
 session_init();
 require_auth();
@@ -77,6 +78,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $paymentMethod = $_POST['payment_method'] ?? 'cod';
+    if ($paymentMethod !== 'cod') {
+        set_flash('error', 'Invalid checkout payment method.');
+        redirect('/checkout.php');
+    }
+    if (!cod_customer_is_eligible($userId)) {
+        set_flash('error', 'Cash on Delivery unlocks after five successful prepaid deliveries.');
+        redirect('/checkout.php');
+    }
     $addressId = $_POST['address_id'] ?? null;
 
     if ($addressId === 'new') {

@@ -38,6 +38,7 @@ $timeline = db_fetch_all(
     "SELECT * FROM order_status_history WHERE order_id = ? ORDER BY id ASC",
     [$orderId]
 );
+$deliveryConfirmation = db_fetch_one('SELECT attempts, expires_at, sent_at, confirmed_at FROM order_delivery_confirmations WHERE order_id = ? LIMIT 1', [$orderId]);
 
 $pageTitle = 'Order #' . $order['order_number'];
 $robotsMeta = 'noindex, nofollow';
@@ -72,12 +73,12 @@ require_once __DIR__ . '/includes/header.php';
                 <span>Print Invoice</span>
             </button>
 
-            <?php if ($order['order_status'] === 'pending'): ?>
-                <form action="<?= url('/actions/order-cancel.php') ?>" method="POST" onsubmit="return confirm('Are you sure you want to cancel this order?');">
+            <?php if (in_array($order['order_status'], ['pending', 'processing'], true)): ?>
+                <form action="<?= url('/actions/order-cancel.php') ?>" method="POST" onsubmit="return confirm('Send a cancellation request to the store?');">
                     <?= csrf_field() ?>
                     <input type="hidden" name="order_id" value="<?= $order['id'] ?>">
                     <button type="submit" class="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition">
-                        Cancel Order
+                        Request Cancellation
                     </button>
                 </form>
             <?php endif; ?>
@@ -131,6 +132,30 @@ require_once __DIR__ . '/includes/header.php';
             </div>
         <?php endif; ?>
     </div>
+
+    <?php if ($order['order_status'] === 'delivered'): ?>
+    <section class="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs" aria-labelledby="deliveryConfirmationTitle">
+        <?php if (!empty($deliveryConfirmation['confirmed_at'])): ?>
+            <div class="flex items-start gap-3 text-emerald-800">
+                <i data-lucide="badge-check" class="w-6 h-6 shrink-0 text-emerald-600"></i>
+                <div>
+                    <h2 id="deliveryConfirmationTitle" class="text-sm font-extrabold uppercase tracking-wider">Delivery confirmed</h2>
+                    <p class="mt-1 text-xs leading-5">The delivery agent verified your delivery code on <?= date('d M Y, h:i A', strtotime($deliveryConfirmation['confirmed_at'])) ?>.</p>
+                </div>
+            </div>
+        <?php elseif ($deliveryConfirmation): ?>
+            <div class="flex items-start gap-3 text-slate-600">
+                <i data-lucide="package-check" class="w-5 h-5 shrink-0 text-slate-400"></i>
+                <p class="text-xs leading-5">The delivery agent will verify your delivery code at handover before this order is marked delivered.</p>
+            </div>
+        <?php else: ?>
+            <div class="flex items-start gap-3 text-slate-600">
+                <i data-lucide="mail" class="w-5 h-5 shrink-0 text-slate-400"></i>
+                <p class="text-xs leading-5">Your order is marked delivered. If you did not receive a confirmation email, please contact the store.</p>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php endif; ?>
 
     <!-- Items & Shipping Info Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

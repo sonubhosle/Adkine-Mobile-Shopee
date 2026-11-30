@@ -195,6 +195,10 @@ $lowCount = (int)(db_fetch_value("SELECT COUNT(*) FROM inventory WHERE current_s
                         <i data-lucide="rotate-ccw" class="w-4 h-4 text-rose-400"></i>
                         <span>Refunds &amp; Returns</span>
                     </a>
+                    <a href="<?= url('/admin/cod-collections.php') ?>" class="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition">
+                        <i data-lucide="banknote" class="w-4 h-4 text-emerald-400"></i>
+                        <span>COD Collections</span>
+                    </a>
                 </nav>
             </div>
 

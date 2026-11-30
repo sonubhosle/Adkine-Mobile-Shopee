@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($name === '')                              $errors['name']  = 'Full name is required.';
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'A valid email is required.';
-        if (!in_array($role, ['admin', 'manager', 'technician'], true))  $errors['role']  = 'Select a valid role.';
+        if (!in_array($role, ['admin', 'manager', 'technician', 'delivery_agent'], true))  $errors['role']  = 'Select a valid role.';
 
         if (!isset($errors['email'])) {
             $dup = db_fetch_value("SELECT id FROM users WHERE email = ? AND id != ?", [$email, $id]);
@@ -152,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <option value="admin"      <?= ($member['role_slug'] ?? '') === 'admin'      ? 'selected' : '' ?>>Admin</option>
                     <option value="manager"    <?= ($member['role_slug'] ?? '') === 'manager'    ? 'selected' : '' ?>>Manager</option>
                     <option value="technician" <?= ($member['role_slug'] ?? '') === 'technician' ? 'selected' : '' ?>>Technician</option>
+                    <option value="delivery_agent" <?= ($member['role_slug'] ?? '') === 'delivery_agent' ? 'selected' : '' ?>>Delivery Agent</option>
                 </select>
                 <?php if (isset($errors['role'])): ?>
                     <p class="mt-1 text-xs text-rose-600"><?= e($errors['role']) ?></p>

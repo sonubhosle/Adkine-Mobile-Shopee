@@ -30,14 +30,19 @@ SMTP_USERNAME=...
 SMTP_PASSWORD=...
 SMTP_FROM_EMAIL=...
 SMTP_FROM_NAME=Adkine Mobile Shopee
+# Optional SMS gateway for OTP, order and repair updates
+SMS_DRIVER=http
+SMS_GATEWAY_URL=https://your-sms-provider.example/messages
+SMS_API_KEY=...
+SMS_SENDER_ID=...
 ```
 
-For local development, copy `includes/config.local.example.php` to `includes/config.local.php` and set local-only values.
+For production, configure these values in the web-server environment. Environment variables override the defaults in `includes/config.php`.
 
 ## Before going live
 
 1. Rotate the previously committed SMTP and Razorpay credentials in their provider dashboards.
 2. Configure Razorpay's webhook to `https://your-domain.example/actions/payment-webhook.php` with the same webhook secret.
-3. Import the schema and run all migrations using the production database account.
-4. Confirm the live payment flow, password-reset email, COD order flow, upload handling, and repair-estimate flow on HTTPS.
-5. Test English and Marathi at 320px, 375px, 768px, and desktop widths.
+3. Import the schema and run all migrations using the production database account. Existing installations must apply `database/migrations/003_customer_notifications.sql` before opening Account settings.
+4. Confirm the live payment flow, password-reset email/SMS, two-step sign-in, COD order flow, upload handling, and repair-estimate flow on HTTPS.
+5. Test English and Marathi notifications at 320px, 375px, 768px, and desktop widths. Set `SMS_DRIVER=log` until a tested SMS provider is configured.

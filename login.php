@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/notification-service.php';
 
 session_init();
 
@@ -12,6 +13,8 @@ if (is_logged_in()) {
         redirect('/admin/index.php');
     } elseif ($role === 'technician') {
         redirect('/technician/index.php');
+    } elseif ($role === 'delivery_agent') {
+        redirect('/delivery/index.php');
     } else {
         redirect('/index.php');
     }
@@ -41,15 +44,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     );
 
     if ($user && password_verify($password, $user['password_hash'])) {
+        if ($user['status'] === 'pending_otp') {
+            $_SESSION['pending_email_verification_user_id'] = (int) $user['id'];
+            set_flash('error', 'Please verify your email address before signing in.');
+            redirect('/verify-email.php');
+        }
+
         if ($user['status'] !== 'active') {
             set_flash('error', 'Your account is suspended or pending verification.');
             redirect('/login.php');
         }
 
-        login_user($user);
-
         $returnUrl = $_GET['return'] ?? '';
         if (!empty($returnUrl) && str_starts_with($returnUrl, '/')) {
+            $_SESSION['pending_2fa_return'] = $returnUrl;
+        }
+
+        if (!empty($user['two_factor_enabled'])) {
+            $preferences = notification_preferences((int) $user['id']);
+            $code = (string) random_int(100000, 999999);
+            db_query("UPDATE user_otps SET is_used = 1 WHERE user_id = ? AND type = 'login' AND is_used = 0", [(int) $user['id']]);
+            db_insert(
+                "INSERT INTO user_otps (user_id, email, otp_code, type, expires_at) VALUES (?, ?, ?, 'login', DATE_ADD(NOW(), INTERVAL ? MINUTE))",
+                [(int) $user['id'], $user['email'], password_hash($code, PASSWORD_DEFAULT), OTP_EXPIRY_MINUTES]
+            );
+            try {
+                deliver_security_otp($user, 'login_otp', $code, $preferences['preferred_language'], (bool) $preferences['sms_security']);
+            } catch (RuntimeException $exception) {
+                error_log('Login two-factor delivery failed: ' . $exception->getMessage());
+                set_flash('error', 'We could not send your verification code. Please try again later.');
+                redirect('/login.php');
+            }
+            $_SESSION['pending_2fa_user_id'] = (int) $user['id'];
+            set_flash('success', 'A sign-in verification code has been sent to your email.');
+            redirect('/verify-login.php');
+        }
+
+        login_user($user);
+
+        if (!empty($returnUrl) && str_starts_with($returnUrl, '/')) {
+            unset($_SESSION['pending_2fa_return']);
             redirect($returnUrl);
         }
 
@@ -57,6 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('/admin/index.php');
         } elseif ($user['role_slug'] === 'technician') {
             redirect('/technician/index.php');
+        } elseif ($user['role_slug'] === 'delivery_agent') {
+            redirect('/delivery/index.php');
         } else {
             redirect('/index.php');
         }

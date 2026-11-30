@@ -150,7 +150,35 @@ $pageSchema = [
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<div class="px-6 py-6">
+<style>
+    /* The desktop sidebar becomes an opt-in, scrollable sheet on small screens. */
+    @media (max-width: 1023px) {
+        #productFilterPanel { display: none; }
+        #productFilterPanel.is-open {
+            position: fixed;
+            z-index: 100;
+            inset: 0;
+            display: flex;
+            align-items: flex-end;
+            padding: 1rem;
+            background: rgba(15, 23, 42, 0.48);
+        }
+        #productFilterPanel .filter-card {
+            width: 100%;
+            max-height: calc(100dvh - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            border-radius: 1.25rem;
+        }
+        #productFilterPanel .filter-close { display: inline-flex !important; }
+        body.filter-panel-open { overflow: hidden; }
+    }
+    @media (min-width: 1024px) {
+        #productFilterPanel .filter-close { display: none; }
+    }
+</style>
+
+<div class="px-4 py-4 sm:px-6 sm:py-6">
     <nav class="flex items-center gap-2 text-xs text-slate-500 mb-6">
         <a href="<?= url('/index.php') ?>" class="hover:text-blue-600">Home</a>
         <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
@@ -163,14 +191,19 @@ require_once __DIR__ . '/includes/header.php';
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
         <!-- Filter Sidebar -->
-        <aside class="lg:col-span-1 space-y-6">
-            <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-6">
+        <aside id="productFilterPanel" class="lg:col-span-1" aria-label="Product filters">
+            <div class="filter-card bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-6">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-4">
                     <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
                         <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
                         <span>Filters</span>
                     </h3>
-                    <a href="<?= url('/shop.php') ?>" class="text-[11px] font-bold text-blue-600 hover:underline">Reset All</a>
+                    <div class="flex items-center gap-2">
+                        <a href="<?= url('/shop.php') ?>" class="text-[11px] font-bold text-blue-600 hover:underline">Reset All</a>
+                        <button id="closeProductFilters" type="button" class="filter-close hidden h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-600" aria-label="Close filters">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <form id="filterForm" action="<?= url('/shop.php') ?>" method="GET" class="space-y-6">
@@ -258,6 +291,10 @@ require_once __DIR__ . '/includes/header.php';
                         <?php endif; ?>
                     </p>
                 </div>
+                <button id="openProductFilters" type="button" class="lg:hidden inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-600" aria-controls="productFilterPanel" aria-expanded="false">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
+                    Filters
+                </button>
             </div>
 
             <?php if (empty($products)): ?>
@@ -362,6 +399,39 @@ require_once __DIR__ . '/includes/header.php';
         </section>
     </div>
 </div>
+
+<script>
+(() => {
+    const panel = document.getElementById('productFilterPanel');
+    const openButton = document.getElementById('openProductFilters');
+    const closeButton = document.getElementById('closeProductFilters');
+    if (!panel || !openButton || !closeButton) return;
+
+    const closeFilters = () => {
+        panel.classList.remove('is-open');
+        document.body.classList.remove('filter-panel-open');
+        openButton.setAttribute('aria-expanded', 'false');
+        openButton.focus();
+    };
+
+    openButton.addEventListener('click', () => {
+        panel.classList.add('is-open');
+        document.body.classList.add('filter-panel-open');
+        openButton.setAttribute('aria-expanded', 'true');
+        closeButton.focus();
+    });
+    closeButton.addEventListener('click', closeFilters);
+    panel.addEventListener('click', event => {
+        if (event.target === panel) closeFilters();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && panel.classList.contains('is-open')) closeFilters();
+    });
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= 1024 && panel.classList.contains('is-open')) closeFilters();
+    });
+})();
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
 

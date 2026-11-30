@@ -3,6 +3,7 @@
 INSERT INTO `roles` (`id`, `slug`, `name`, `description`) VALUES
 (1, 'admin', 'Super Administrator', 'Full access to ERP, financial reports, settings, and staff management'),
 (2, 'technician', 'Repair Technician', 'Inspect, diagnose, update repair tickets, and allocate parts'),
+(4, 'delivery_agent', 'Delivery Agent', 'Deliver assigned orders and request customer delivery confirmation'),
 (3, 'customer', 'Registered Customer', 'Browse store, place orders, book device repairs, track tickets');
 
 -- 2. Insert Permissions

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/notification-service.php';
 
 session_init();
 require_auth();
@@ -18,8 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fullName = trim($_POST['full_name'] ?? '');
     $phone = trim($_POST['phone'] ?? '');
 
-    if (empty($fullName) || empty($phone)) {
-        set_flash('error', 'Full name and phone number are required.');
+    if ($fullName === '' || normalized_indian_phone($phone) === null) {
+        set_flash('error', 'Enter your full name and a valid 10-digit Indian mobile number.');
         redirect('/account.php');
     }
 

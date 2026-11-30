@@ -265,25 +265,6 @@ $minimal = $minimal ?? false;
 
             <!-- Form Container -->
             <main id="authFormContent" tabindex="-1" class="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:px-10 max-w-lg w-full mx-auto py-3 focus:outline-none">
-                <?php
-                $successes = flash('success');
-                $errors = flash('error');
-                ?>
-                <?php if (!empty($successes) || !empty($errors)): ?>
-                <div class="mb-3 space-y-2">
-                    <?php foreach ($successes as $m): ?>
-                    <div class="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium">
-                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                        <span><?= e($m) ?></span>
-                    </div>
-                    <?php endforeach; ?>
-                    <?php foreach ($errors as $m): ?>
-                    <div class="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium">
-                        <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-600 shrink-0"></i>
-                        <span><?= e($m) ?></span>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-                <?php endif; ?>
+                <?php require __DIR__ . '/toast.php'; ?>
 
                 <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/70 border border-slate-200/80 p-6 sm:p-7">

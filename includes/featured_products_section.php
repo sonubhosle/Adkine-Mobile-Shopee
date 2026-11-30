@@ -15,8 +15,8 @@ $featuredProducts = db_fetch_all(
 );
 ?>
 <section class="py-14 bg-white border-t border-slate-200">
-    <div class="px-6">
-        <div class="flex justify-between items-end mb-8">
+    <div class="">
+        <div class="px-6 flex justify-between items-end mb-8">
             <div>
                 <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600">Handpicked Deals</span>
                 <h2 class="text-2xl font-black text-slate-900 tracking-tight">Featured Electronics</h2>
@@ -27,7 +27,7 @@ $featuredProducts = db_fetch_all(
             </a>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-6">
             <?php foreach ($featuredProducts as $prod): ?>
                 <?php
                     // Parse specifications JSON for quick-spec chips
@@ -46,7 +46,7 @@ $featuredProducts = db_fetch_all(
                     // Stock status
                     $inStock = (int)($prod['stock'] ?? 0) > 0;
                 ?>
-                <div class="group bg-white rounded-[2px] border border-slate-200/80 hover:border-blue-300 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-200 flex flex-col p-3 max-w-[180px] mx-auto">
+                <div class="group bg-white rounded-[2px] border border-slate-200/90 hover:border-blue-300 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-200 flex flex-col p-3 max-w-[200px] mx-auto">
 
                     <!-- Product Image + Badges wrapper -->
                     <div class="relative">

@@ -282,29 +282,8 @@ $lowCount = (int)(db_fetch_value("SELECT COUNT(*) FROM inventory WHERE current_s
             </div>
         </header>
 
-        <!-- Flash Alerts -->
-        <?php
-        $successes = flash('success');
-        $errors = flash('error');
-        $warnings = flash('warning');
-        $infos = flash('info');
-        ?>
-        <?php if (!empty($successes) || !empty($errors) || !empty($warnings) || !empty($infos)): ?>
-        <div class="px-4 sm:px-6 pt-4 space-y-2">
-            <?php foreach ($successes as $m): ?>
-                <div class="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2">
-                    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
-                    <span><?= e($m) ?></span>
-                </div>
-            <?php endforeach; ?>
-            <?php foreach ($errors as $m): ?>
-                <div class="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-center gap-2">
-                    <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-600"></i>
-                    <span><?= e($m) ?></span>
-                </div>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
+        <!-- Flash Alerts (React-style Toast) -->
+        <?php require __DIR__ . '/toast.php'; ?>
 
         <!-- Page Dynamic Body -->
         <main id="adminMainContent" tabindex="-1" class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 focus:outline-none">

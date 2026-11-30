@@ -629,7 +629,7 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
                                     <div class="font-extrabold text-slate-900"><?= e(auth()['full_name']) ?></div>
                                     <div class="text-slate-400 truncate text-[11px]"><?= e(auth()['email']) ?></div>
                                     <span class="inline-block mt-1 px-2 py-0.5 bg-indigo-100 text-blue-700 rounded-md text-[10px] font-extrabold uppercase tracking-wider">
-                                        <?= e(auth()['role_slug']) ?>
+                                        <?= e(auth_role()) ?>
                                     </span>
                                 </div>
                                 
@@ -877,56 +877,8 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
         </div>
     </aside>
 
-    <!-- Flash Notifications Component (WCAG 2.2 Live Region) -->
-    <?php
-    $successes = flash('success');
-    $errors = flash('error');
-    $warnings = flash('warning');
-    $infos = flash('info');
-    ?>
-    <?php if (!empty($successes) || !empty($errors) || !empty($warnings) || !empty($infos)): ?>
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2" aria-live="polite">
-        <?php foreach ($successes as $msg): ?>
-            <div class="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl shadow-sm text-sm" role="status">
-                <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true"></i>
-                <span class="font-medium flex-1"><?= e($msg) ?></span>
-                <button onclick="this.parentElement.remove()" aria-label="Dismiss notification" class="text-emerald-500 hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-md p-1">
-                    <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
-                </button>
-            </div>
-        <?php endforeach; ?>
-
-        <?php foreach ($errors as $msg): ?>
-            <div class="flex items-center gap-3 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl shadow-sm text-sm" role="alert">
-                <i data-lucide="alert-octagon" class="w-5 h-5 text-rose-600 shrink-0" aria-hidden="true"></i>
-                <span class="font-medium flex-1"><?= e($msg) ?></span>
-                <button onclick="this.parentElement.remove()" aria-label="Dismiss alert" class="text-rose-500 hover:text-rose-700 focus-visible:ring-2 focus-visible:ring-rose-600 rounded-md p-1">
-                    <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
-                </button>
-            </div>
-        <?php endforeach; ?>
-
-        <?php foreach ($warnings as $msg): ?>
-            <div class="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl shadow-sm text-sm" role="alert">
-                <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true"></i>
-                <span class="font-medium flex-1"><?= e($msg) ?></span>
-                <button onclick="this.parentElement.remove()" aria-label="Dismiss warning" class="text-amber-500 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-600 rounded-md p-1">
-                    <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
-                </button>
-            </div>
-        <?php endforeach; ?>
-
-        <?php foreach ($infos as $msg): ?>
-            <div class="flex items-center gap-3 p-4 bg-indigo-50 border border-blue-200 text-blue-800 rounded-xl shadow-sm text-sm" role="status">
-                <i data-lucide="info" class="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true"></i>
-                <span class="font-medium flex-1"><?= e($msg) ?></span>
-                <button onclick="this.parentElement.remove()" aria-label="Dismiss info notice" class="text-blue-500 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-600 rounded-md p-1">
-                    <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
-                </button>
-            </div>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
+    <!-- Flash Notifications Component (React-style Toast) -->
+    <?php require __DIR__ . '/toast.php'; ?>
 
     <!-- Main Content Area with Skip Target Landmark (WCAG 2.2 SC 2.4.1) -->
     <main id="main-content" tabindex="-1" class="flex-1 focus:outline-none">

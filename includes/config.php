@@ -2,8 +2,7 @@
 /**
  * Application configuration.
  *
- * One-file application configuration. Environment variables always take
- * precedence, so production credentials can remain outside the repository.
+ * Safe to commit: secrets belong in config.local.php or environment variables.
  */
 
 function config_value(string $key, mixed $default = null): mixed
@@ -63,26 +62,24 @@ define('DELIVERY_CONFIRMATION_EXPIRY_DAYS', (int) config_value('DELIVERY_CONFIRM
 define('DELIVERY_CONFIRMATION_MAX_ATTEMPTS', (int) config_value('DELIVERY_CONFIRMATION_MAX_ATTEMPTS', 4));
 
 // Payments
-define('RAZORPAY_KEY_ID', (string) config_value('RAZORPAY_KEY_ID', 'rzp_test_TeCWMdTNfSGvk0'));
-define('RAZORPAY_KEY_SECRET', (string) config_value('RAZORPAY_KEY_SECRET', 'WalSdaQ5QVPYGu1EZzZiv4nI'));
-define('RAZORPAY_WEBHOOK_SECRET', (string) config_value('RAZORPAY_WEBHOOK_SECRET', '7hNhyEzRtG_cDzj'));
+define('RAZORPAY_KEY_ID', (string) config_value('RAZORPAY_KEY_ID', ''));
+define('RAZORPAY_KEY_SECRET', (string) config_value('RAZORPAY_KEY_SECRET', ''));
+define('RAZORPAY_WEBHOOK_SECRET', (string) config_value('RAZORPAY_WEBHOOK_SECRET', ''));
 
 // Mail
 define('SMTP_HOST', (string) config_value('SMTP_HOST', 'smtp.gmail.com'));
 define('SMTP_PORT', (int) config_value('SMTP_PORT', 587));
-define('SMTP_USERNAME', (string) config_value('SMTP_USERNAME', 'kondajibokhare@gmail.com'));
-define('SMTP_PASSWORD', (string) config_value('SMTP_PASSWORD', 'gtodglcgddtsibpl'));
-define('SMTP_FROM_EMAIL', (string) config_value('SMTP_FROM_EMAIL', 'kondajibokhare@gmail.com'));
+define('SMTP_USERNAME', (string) config_value('SMTP_USERNAME', ''));
+define('SMTP_PASSWORD', (string) config_value('SMTP_PASSWORD', ''));
+define('SMTP_FROM_EMAIL', (string) config_value('SMTP_FROM_EMAIL', ''));
 define('SMTP_FROM_NAME', (string) config_value('SMTP_FROM_NAME', 'Adkine Mobile Shopee'));
 define('MAIL_DRIVER', (string) config_value('MAIL_DRIVER', 'smtp'));
 
-// SMS (optional). Set SMS_DRIVER to "http" and provide the endpoint/token for
-// your SMS provider. The endpoint receives JSON: to, message and sender_id.
-// fast2sms
-define('SMS_DRIVER', (string) config_value('SMS_DRIVER', 'http'));
+// SMS (optional). Configure the provider token outside the repository.
+define('SMS_DRIVER', (string) config_value('SMS_DRIVER', 'log'));
 define('SMS_PROVIDER', (string) config_value('SMS_PROVIDER', 'fast2sms'));
-define('SMS_GATEWAY_URL', (string) config_value('SMS_GATEWAY_URL', 'https://www.fast2sms.com/dev/bulkV2'));
-define('SMS_API_KEY', (string) config_value('SMS_API_KEY', 'hazglK3ZgcPjNC6ANdnhrkQN4W8hgdcFxXOpJAaH1znVYmVsDK8P9LzeK9PRRZAfAT8MlgDnBLvdajeg'));
+define('SMS_GATEWAY_URL', (string) config_value('SMS_GATEWAY_URL', ''));
+define('SMS_API_KEY', (string) config_value('SMS_API_KEY', ''));
 define('SMS_SENDER_ID', (string) config_value('SMS_SENDER_ID', 'Adkine Mobile Shopee'));
 
 if (!ini_get('zlib.output_compression')) {

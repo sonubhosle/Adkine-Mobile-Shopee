@@ -4,7 +4,13 @@
  * Receives: settings[key] = value array
  */
 
-require_once __DIR__ . '/../../includes/admin-header.php';
+require_once __DIR__ . '/../../includes/config.php';
+require_once __DIR__ . '/../../includes/db.php';
+require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/auth.php';
+
+session_init();
+require_role('admin', 'manager');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect(url('/admin/settings.php'));

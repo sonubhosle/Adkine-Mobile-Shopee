@@ -7,11 +7,13 @@ require_once __DIR__ . '/config.php';
 
 function razorpay_is_configured(): bool
 {
-    if (!defined('RAZORPAY_KEY_ID') || !defined('RAZORPAY_KEY_SECRET') || RAZORPAY_KEY_ID === '' || RAZORPAY_KEY_SECRET === '') {
+    $keyId = app_secret('razorpay_key_id', 'RAZORPAY_KEY_ID');
+    $keySecret = app_secret('razorpay_key_secret', 'RAZORPAY_KEY_SECRET');
+    if ($keyId === '' || $keySecret === '') {
         return false;
     }
 
-    return APP_ENV !== 'production' || str_starts_with(RAZORPAY_KEY_ID, 'rzp_live_');
+    return APP_ENV !== 'production' || str_starts_with($keyId, 'rzp_live_');
 }
 
 function razorpay_create_order(string $receiptId, float $amount, array $notes = []): array
@@ -32,8 +34,11 @@ function razorpay_create_order(string $receiptId, float $amount, array $notes = 
         'notes' => $notes,
     ]);
 
+    $keyId = app_secret('razorpay_key_id', 'RAZORPAY_KEY_ID');
+    $keySecret = app_secret('razorpay_key_secret', 'RAZORPAY_KEY_SECRET');
+
     $ch = curl_init('https://api.razorpay.com/v1/orders');
-    curl_setopt($ch, CURLOPT_USERPWD, RAZORPAY_KEY_ID . ':' . RAZORPAY_KEY_SECRET);
+    curl_setopt($ch, CURLOPT_USERPWD, $keyId . ':' . $keySecret);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -73,8 +78,11 @@ function razorpay_create_payment_link(string $referenceId, float $amount, array 
         'notes' => $notes,
     ], JSON_UNESCAPED_SLASHES);
 
+    $keyId = app_secret('razorpay_key_id', 'RAZORPAY_KEY_ID');
+    $keySecret = app_secret('razorpay_key_secret', 'RAZORPAY_KEY_SECRET');
+
     $ch = curl_init('https://api.razorpay.com/v1/payment_links');
-    curl_setopt($ch, CURLOPT_USERPWD, RAZORPAY_KEY_ID . ':' . RAZORPAY_KEY_SECRET);
+    curl_setopt($ch, CURLOPT_USERPWD, $keyId . ':' . $keySecret);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -95,11 +103,12 @@ function razorpay_create_payment_link(string $referenceId, float $amount, array 
 
 function razorpay_verify_signature(string $orderId, string $paymentId, string $signature): bool
 {
-    if (!defined('RAZORPAY_KEY_SECRET') || empty(RAZORPAY_KEY_SECRET)) {
+    $keySecret = app_secret('razorpay_key_secret', 'RAZORPAY_KEY_SECRET');
+    if ($keySecret === '') {
         return false;
     }
 
-    $expectedSignature = hash_hmac('sha256', $orderId . '|' . $paymentId, RAZORPAY_KEY_SECRET);
+    $expectedSignature = hash_hmac('sha256', $orderId . '|' . $paymentId, $keySecret);
     return hash_equals($expectedSignature, $signature);
 }
 

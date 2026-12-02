@@ -17,13 +17,14 @@ $rawPayload = file_get_contents('php://input');
 $signature  = $_SERVER['HTTP_X_RAZORPAY_SIGNATURE'] ?? '';
 $eventId    = $_SERVER['HTTP_X_RAZORPAY_EVENT_ID'] ?? '';
 
-if (!defined('RAZORPAY_WEBHOOK_SECRET') || RAZORPAY_WEBHOOK_SECRET === '') {
+$webhookSecret = app_secret('razorpay_webhook_secret', 'RAZORPAY_WEBHOOK_SECRET');
+if ($webhookSecret === '') {
     http_response_code(503);
     json_response(['status' => false, 'message' => 'Webhook secret not configured'], 503);
 }
 
 // 1. Verify Razorpay HMAC-SHA256 signature
-$expected = hash_hmac('sha256', $rawPayload, RAZORPAY_WEBHOOK_SECRET);
+$expected = hash_hmac('sha256', $rawPayload, $webhookSecret);
 if ($signature === '' || !hash_equals($expected, $signature)) {
     http_response_code(400);
     json_response(['status' => false, 'message' => 'Invalid signature'], 400);

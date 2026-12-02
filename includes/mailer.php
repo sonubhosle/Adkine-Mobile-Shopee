@@ -2,27 +2,37 @@
 
 function send_smtp_email(string $to, string $subject, string $body, ?string $htmlBody = null): void
 {
-    if (MAIL_DRIVER !== 'smtp') {
+    $mailDriver    = strtolower(app_secret('mail_driver', 'MAIL_DRIVER', 'smtp'));
+    $smtpHost      = app_secret('smtp_host', 'SMTP_HOST', 'smtp.gmail.com');
+    $smtpPort      = (int)app_secret('smtp_port', 'SMTP_PORT', '587');
+    $smtpEnc       = strtolower(app_secret('smtp_encryption', '', 'tls'));
+    $smtpUsername  = app_secret('smtp_username', 'SMTP_USERNAME');
+    $smtpPasswordRaw = app_secret('smtp_password', 'SMTP_PASSWORD');
+    $smtpFromEmail = app_secret('smtp_from_email', 'SMTP_FROM_EMAIL') ?: $smtpUsername;
+    $smtpFromName  = app_secret('mail_from_name', 'SMTP_FROM_NAME', 'Adkine Mobile Shopee');
+
+    if ($mailDriver !== 'smtp') {
         throw new RuntimeException('SMTP email delivery is not enabled.');
     }
 
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)
-        || !filter_var(SMTP_FROM_EMAIL, FILTER_VALIDATE_EMAIL)
-        || SMTP_HOST === ''
-        || SMTP_PORT < 1
-        || SMTP_PORT > 65535
-        || SMTP_USERNAME === ''
-        || SMTP_PASSWORD === ''
-        || preg_match('/[\r\n]/', SMTP_FROM_NAME . $subject)) {
+        || !filter_var($smtpFromEmail, FILTER_VALIDATE_EMAIL)
+        || $smtpHost === ''
+        || $smtpPort < 1
+        || $smtpPort > 65535
+        || $smtpUsername === ''
+        || $smtpPasswordRaw === ''
+        || preg_match('/[\r\n]/', $smtpFromName . $subject)) {
         throw new RuntimeException('SMTP email configuration is incomplete or invalid.');
     }
 
-    $smtpPassword = preg_replace('/\s+/', '', SMTP_PASSWORD);
+    $smtpPassword = preg_replace('/\s+/', '', $smtpPasswordRaw);
+    $transportPrefix = ($smtpEnc === 'ssl') ? 'ssl://' : 'tcp://';
 
     $errorCode = 0;
     $errorMessage = '';
     $socket = @stream_socket_client(
-        'tcp://' . SMTP_HOST . ':' . SMTP_PORT,
+        $transportPrefix . $smtpHost . ':' . $smtpPort,
         $errorCode,
         $errorMessage,
         15,
@@ -99,26 +109,30 @@ function send_smtp_email(string $to, string $subject, string $body, ?string $htm
 
         $smtpStage = 'initial EHLO';
         $sendCommand('EHLO localhost', [250], 'initial EHLO');
-        $sendCommand('STARTTLS', [220], 'STARTTLS negotiation');
 
-        $smtpStage = 'TLS handshake';
-        if (stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) !== true) {
-            throw new RuntimeException('Could not establish a secure SMTP connection. Check the PHP OpenSSL extension and server TLS settings.');
+        if ($smtpEnc === 'tls') {
+            $sendCommand('STARTTLS', [220], 'STARTTLS negotiation');
+
+            $smtpStage = 'TLS handshake';
+            if (stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) !== true) {
+                throw new RuntimeException('Could not establish a secure SMTP connection. Check the PHP OpenSSL extension and server TLS settings.');
+            }
+
+            $smtpStage = 'secure EHLO';
+            $sendCommand('EHLO localhost', [250], 'secure EHLO');
         }
 
-        $smtpStage = 'secure EHLO';
-        $sendCommand('EHLO localhost', [250], 'secure EHLO');
         $sendCommand('AUTH LOGIN', [334], 'SMTP authentication');
-        $sendCommand(base64_encode(SMTP_USERNAME), [334], 'SMTP authentication');
+        $sendCommand(base64_encode($smtpUsername), [334], 'SMTP authentication');
         $sendCommand(base64_encode($smtpPassword), [235], 'SMTP authentication');
-        $sendCommand('MAIL FROM:<' . SMTP_FROM_EMAIL . '>', [250], 'sender address');
+        $sendCommand('MAIL FROM:<' . $smtpFromEmail . '>', [250], 'sender address');
         $sendCommand('RCPT TO:<' . $to . '>', [250, 251], 'recipient address');
         $sendCommand('DATA', [354], 'message transfer');
 
-        $fromName = mb_encode_mimeheader(SMTP_FROM_NAME, 'UTF-8', 'B', "\r\n");
+        $fromName = mb_encode_mimeheader($smtpFromName, 'UTF-8', 'B', "\r\n");
         $encodedSubject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
         $headers = [
-            'From: ' . $fromName . ' <' . SMTP_FROM_EMAIL . '>',
+            'From: ' . $fromName . ' <' . $smtpFromEmail . '>',
             'To: <' . $to . '>',
             'Subject: ' . $encodedSubject,
             'MIME-Version: 1.0',

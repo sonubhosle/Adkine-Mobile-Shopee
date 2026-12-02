@@ -280,6 +280,30 @@ function repairStatusBadge(string $status): string {
             </div>
         </div>
     </div>
+
+    <!-- Danger Zone: Delete Customer -->
+    <div class="bg-white rounded-xl border border-rose-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-rose-100 bg-rose-50/70">
+            <h2 class="font-bold text-rose-900 text-sm flex items-center gap-2">
+                <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i> Delete Customer
+            </h2>
+        </div>
+        <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Permanently remove <strong><?= e($customer['name']) ?></strong>. If they have existing orders, their account will be deactivated instead to preserve order history.
+            </p>
+            <form method="POST" action="<?= url('/admin/customers.php') ?>"
+                  onsubmit="return confirm('Permanently delete <?= e(addslashes($customer['name'])) ?>? This action cannot be undone.')">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="id" value="<?= (int)$id ?>">
+                <button type="submit"
+                        class="inline-flex items-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white transition shrink-0">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete Customer
+                </button>
+            </form>
+        </div>
+    </div>
 </div>
 
 <?php require_once __DIR__ . '/../includes/admin-footer.php'; ?>

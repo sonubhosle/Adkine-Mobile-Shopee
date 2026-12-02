@@ -201,6 +201,27 @@ function setting(string $key, mixed $default = null): mixed
     return $cache[$key] ?? $default;
 }
 
+/**
+ * Resolve a runtime secret or integration setting from DB settings first,
+ * falling back to a defined PHP constant if present, or $default.
+ */
+function app_secret(string $settingKey, string $constantName = '', string $default = ''): string
+{
+    $dbVal = setting($settingKey, null);
+    if (is_scalar($dbVal) && trim((string)$dbVal) !== '') {
+        return trim((string)$dbVal);
+    }
+
+    if ($constantName !== '' && defined($constantName)) {
+        $constVal = constant($constantName);
+        if (is_scalar($constVal) && trim((string)$constVal) !== '') {
+            return trim((string)$constVal);
+        }
+    }
+
+    return $default;
+}
+
 // ─── Request Helpers ─────────────────────────────────────────────────────────
 
 function is_ajax(): bool

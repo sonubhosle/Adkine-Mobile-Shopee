@@ -81,30 +81,36 @@ function send_sms_notification(string $phone, string $message): bool
     if ($recipient === null) {
         return false;
     }
-    if (SMS_DRIVER === 'log') {
+    $smsDriver     = strtolower(app_secret('sms_driver', 'SMS_DRIVER', 'http'));
+    $smsProvider   = strtolower(app_secret('sms_provider', 'SMS_PROVIDER', 'fast2sms'));
+    $smsGatewayUrl = app_secret('sms_gateway_url', 'SMS_GATEWAY_URL', 'https://www.fast2sms.com/dev/bulkV2');
+    $smsApiKey     = app_secret('sms_api_key', 'SMS_API_KEY');
+    $smsSenderId   = app_secret('sms_sender_id', 'SMS_SENDER_ID', 'Adkine Mobile Shopee');
+
+    if ($smsDriver === 'log') {
         error_log('SMS not sent (SMS_DRIVER=log) to ' . $recipient . ': ' . $message);
         return false;
     }
-    if (SMS_DRIVER !== 'http' || SMS_GATEWAY_URL === '' || SMS_API_KEY === '') {
-        throw new RuntimeException('SMS delivery is not configured. Set SMS_DRIVER=http and SMS gateway settings.');
+    if ($smsDriver !== 'http' || $smsGatewayUrl === '' || $smsApiKey === '') {
+        throw new RuntimeException('SMS delivery is not configured. Set SMS driver to HTTP and configure gateway settings.');
     }
     if (!function_exists('curl_init') && !in_array('https', stream_get_wrappers(), true)) {
         throw new RuntimeException('SMS delivery requires the PHP cURL or OpenSSL extension for HTTPS requests.');
     }
 
-    $payload = SMS_PROVIDER === 'fast2sms'
+    $payload = $smsProvider === 'fast2sms'
         ? ['route' => 'q', 'message' => $message, 'numbers' => substr($recipient, -10)]
-        : ['to' => $recipient, 'message' => $message, 'sender_id' => SMS_SENDER_ID];
-    $headers = SMS_PROVIDER === 'fast2sms'
-        ? ['Content-Type: application/json', 'Accept: application/json', 'Authorization: ' . SMS_API_KEY]
-        : ['Content-Type: application/json', 'Authorization: Bearer ' . SMS_API_KEY];
+        : ['to' => $recipient, 'message' => $message, 'sender_id' => $smsSenderId];
+    $headers = $smsProvider === 'fast2sms'
+        ? ['Content-Type: application/json', 'Accept: application/json', 'Authorization: ' . $smsApiKey]
+        : ['Content-Type: application/json', 'Authorization: Bearer ' . $smsApiKey];
     $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     $response = false;
     $status = 0;
     $error = '';
     if (function_exists('curl_init')) {
-        $curl = curl_init(SMS_GATEWAY_URL);
+        $curl = curl_init($smsGatewayUrl);
         curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15]);
         $response = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
@@ -112,7 +118,7 @@ function send_sms_notification(string $phone, string $message): bool
         curl_close($curl);
     } else {
         $context = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers), 'content' => $body, 'timeout' => 15, 'ignore_errors' => true]]);
-        $response = @file_get_contents(SMS_GATEWAY_URL, false, $context);
+        $response = @file_get_contents($smsGatewayUrl, false, $context);
         $responseHeaders = $http_response_header ?? [];
         if (isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', $responseHeaders[0], $matches)) {
             $status = (int) $matches[1];
@@ -121,7 +127,7 @@ function send_sms_notification(string $phone, string $message): bool
     }
 
     $result = is_string($response) ? json_decode($response, true) : null;
-    $providerFailed = SMS_PROVIDER === 'fast2sms' && (!is_array($result) || empty($result['return']));
+    $providerFailed = $smsProvider === 'fast2sms' && (!is_array($result) || empty($result['return']));
     if ($response === false || $status < 200 || $status >= 300 || $providerFailed) {
         $providerMessage = is_array($result) && isset($result['message']) && is_scalar($result['message']) ? ': ' . $result['message'] : '';
         throw new RuntimeException('SMS gateway rejected delivery' . ($error !== '' ? ': ' . $error : $providerMessage));

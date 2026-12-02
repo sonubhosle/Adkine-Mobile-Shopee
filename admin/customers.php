@@ -3,18 +3,49 @@
  * MobileShopFlat — Admin Customers List
  */
 
-require_once __DIR__ . '/../includes/admin-header.php';
+require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth.php';
 
-// ── POST: Toggle customer active status ──────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_status') {
+session_init();
+require_role('admin', 'manager');
+
+// ── POST: Toggle customer status or Delete customer ───────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
-    $id = (int)($_POST['id'] ?? 0);
+    $action = $_POST['action'] ?? '';
+    $id     = (int)($_POST['id'] ?? 0);
+
     if ($id > 0) {
-        db_query("UPDATE users SET is_active = NOT is_active, updated_at = NOW() WHERE id = ?", [$id]);
-        set_flash('success', 'Customer status updated.');
+        $customer = db_fetch_one(
+            "SELECT u.id, u.full_name AS name FROM users u
+             JOIN roles r ON r.id = u.role_id
+             WHERE u.id = ? AND r.slug = 'customer'
+             LIMIT 1",
+            [$id]
+        );
+
+        if (!$customer) {
+            set_flash('error', 'Customer not found.');
+        } elseif ($action === 'toggle_status') {
+            db_query("UPDATE users SET status = IF(status = 'active', 'suspended', 'active'), updated_at = NOW() WHERE id = ?", [$id]);
+            set_flash('success', 'Customer status updated.');
+        } elseif ($action === 'delete') {
+            try {
+                db_query("DELETE FROM users WHERE id = ?", [$id]);
+                set_flash('success', "Customer \"{$customer['name']}\" deleted permanently.");
+            } catch (\Throwable $e) {
+                db_query("UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = ?", [$id]);
+                set_flash('warning', "Customer \"{$customer['name']}\" has existing orders and cannot be permanently deleted, so their account was deactivated instead.");
+            }
+        }
     }
+
     redirect(url('/admin/customers.php'));
 }
+
+require_once __DIR__ . '/../includes/admin-header.php';
 
 // ── Filters & Pagination ─────────────────────────────────────────────────────
 $search = trim((string)($_GET['search'] ?? ''));
@@ -131,13 +162,24 @@ $qs = $search !== '' ? '&search=' . urlencode($search) : '';
                             <a href="<?= url('/admin/customer-detail.php?id=' . (int)$c['id']) ?>"
                                class="font-semibold text-indigo-600 hover:text-indigo-800 hover:underline text-xs">View</a>
                             <form method="POST" action="<?= url('/admin/customers.php') ?>"
-                                  onsubmit="return confirm('Toggle status for this customer?')">
+                                  onsubmit="return confirm('<?= $c['is_active'] ? 'Deactivate' : 'Activate' ?> this customer?')">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="toggle_status">
                                 <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
                                 <button type="submit"
                                     class="font-semibold text-xs <?= $c['is_active'] ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' ?> hover:underline">
                                     <?= $c['is_active'] ? 'Deactivate' : 'Activate' ?>
+                                </button>
+                            </form>
+                            <form method="POST" action="<?= url('/admin/customers.php') ?>"
+                                  onsubmit="return confirm('Permanently delete customer <?= e(addslashes($c['name'])) ?>? This action cannot be undone.')">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+                                <button type="submit"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 font-semibold text-xs text-rose-700 transition">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    <span>Delete</span>
                                 </button>
                             </form>
                         </div>

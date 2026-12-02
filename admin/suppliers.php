@@ -69,6 +69,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect(url('/admin/suppliers.php'));
     }
+
+    if ($action === 'delete') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id > 0) {
+            $purchaseCount = (int)(db_fetch_value("SELECT COUNT(*) FROM purchases WHERE supplier_id = ?", [$id]) ?? 0);
+            if ($purchaseCount > 0) {
+                db_query("UPDATE suppliers SET is_active = 0 WHERE id = ?", [$id]);
+                set_flash('warning', "Supplier has {$purchaseCount} linked purchase order(s) and was deactivated instead of permanently deleted.");
+            } else {
+                db_query("DELETE FROM suppliers WHERE id = ?", [$id]);
+                set_flash('success', 'Supplier deleted permanently.');
+            }
+        }
+        redirect(url('/admin/suppliers.php'));
+    }
 }
 
 // ── Search & Filter ───────────────────────────────────────────────────────────
@@ -273,6 +288,14 @@ $pageTitle = 'Suppliers & Vendors';
                                             <input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
                                             <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition" title="Toggle Active">
                                                 <i data-lucide="<?= $s['is_active'] ? 'power-off' : 'check' ?>" class="w-3.5 h-3.5 text-<?= $s['is_active'] ? 'amber' : 'emerald' ?>-600"></i>
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="<?= url('/admin/suppliers.php') ?>" class="inline" onsubmit="return confirm('Permanently delete supplier <?= e(addslashes($s['company_name'])) ?>?')">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
+                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition" title="Delete Supplier">
+                                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                             </button>
                                         </form>
                                     </div>

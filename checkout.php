@@ -19,7 +19,7 @@ if (empty($cart['items'])) {
 $userId = auth_id();
 $addresses = db_fetch_all("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC", [$userId]);
 $user = auth_user();
-$razorpayKey = defined('RAZORPAY_KEY_ID') ? RAZORPAY_KEY_ID : '';
+$razorpayKey = app_secret('razorpay_key_id', 'RAZORPAY_KEY_ID');
 $razorpayConfigured = razorpay_is_configured();
 $codEligible = cod_customer_is_eligible($userId);
 

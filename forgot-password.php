@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = db_fetch_one("SELECT id, email, phone FROM users WHERE email = ? LIMIT 1", [$email]);
     if ($user) {
         $code = (string)random_int(100000, 999999);
-        $storeName = htmlspecialchars(SMTP_FROM_NAME, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $storeName = htmlspecialchars(app_secret('mail_from_name', 'SMTP_FROM_NAME', 'Adkine Mobile Shopee'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $htmlBody = '<!doctype html><html lang="' . e(current_language()) . '"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
             . '<body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172033;">'
             . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f6fb;padding:36px 12px;">'

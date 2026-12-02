@@ -1,26 +1,5 @@
     </main>
 
-    <!-- Slide-over Shopping Cart Drawer -->
-    <div id="cartDrawerBackdrop" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs opacity-0 pointer-events-none transition-opacity duration-300" onclick="toggleCartDrawer(false)" aria-hidden="true"></div>
-    <div id="cartDrawer" role="dialog" aria-modal="true" aria-labelledby="cartDrawerHeading" class="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-md translate-x-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-in-out">
-        <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 p-4 sm:p-5">
-            <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="h-5 w-5 text-blue-600" aria-hidden="true"></i><h2 id="cartDrawerHeading" class="text-base font-bold text-slate-900">Shopping Cart</h2><span id="drawerBadge" class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-blue-700" aria-label="<?= $cartPreview['total_items'] ?> items"><?= $cartPreview['total_items'] ?></span></div>
-            <button id="cartDrawerCloseBtn" onclick="toggleCartDrawer(false)" aria-label="Close cart drawer" class="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-600"><i data-lucide="x" class="h-5 w-5" aria-hidden="true"></i></button>
-        </div>
-        <div id="drawerItemsContainer" class="touch-scroll flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5" role="region" aria-label="Cart items list">
-            <?php if (empty($cartPreview['items'])): ?>
-                <div class="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400"><div class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100"><i data-lucide="shopping-cart" class="h-8 w-8" aria-hidden="true"></i></div><p class="mb-1 text-base font-bold text-slate-700">Your cart is currently empty</p><p class="mb-6 text-xs text-slate-500">Explore our premium smartphones and gadget accessories to add items.</p><a href="<?= url('/shop.php') ?>" onclick="toggleCartDrawer(false)" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-blue-600">Start Shopping</a></div>
-            <?php else: ?>
-                <?php foreach ($cartPreview['items'] as $cItem): ?>
-                    <div class="flex gap-4 rounded-2xl border border-slate-100 bg-white p-3 shadow-xs transition hover:border-slate-200"><div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-100 p-2"><i data-lucide="smartphone" class="h-8 w-8 text-slate-400"></i></div><div class="min-w-0 flex-1"><h4 class="truncate text-xs font-bold text-slate-900"><?= e($cItem['product_name']) ?></h4><?php if ($cItem['variant_name']): ?><p class="text-[11px] font-semibold text-blue-600"><?= e($cItem['variant_name']) ?></p><?php endif; ?><div class="mt-2 flex items-center justify-between"><span class="text-xs font-bold text-slate-900"><?= format_currency($cItem['unit_price']) ?></span><div class="flex items-center gap-2 rounded-lg border border-slate-200 p-0.5"><button onclick="updateCartItem(<?= (int) $cItem['item_id'] ?>, <?= (int) $cItem['quantity'] - 1 ?>)" aria-label="Decrease quantity of <?= e($cItem['product_name']) ?>" class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100"><i data-lucide="minus" class="h-3 w-3"></i></button><span class="px-1 text-xs font-bold text-slate-800"><?= $cItem['quantity'] ?></span><button onclick="updateCartItem(<?= (int) $cItem['item_id'] ?>, <?= (int) $cItem['quantity'] + 1 ?>)" aria-label="Increase quantity of <?= e($cItem['product_name']) ?>" class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100"><i data-lucide="plus" class="h-3 w-3"></i></button></div></div></div><button onclick="updateCartItem(<?= (int) $cItem['item_id'] ?>, 0)" aria-label="Remove <?= e($cItem['product_name']) ?>" class="self-start rounded p-1 text-slate-300 transition hover:text-rose-500"><i data-lucide="trash-2" class="h-4 w-4"></i></button></div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-        <?php if (!empty($cartPreview['items'])): ?>
-            <div class="space-y-3 border-t border-slate-100 bg-slate-50 p-4 sm:p-5"><div class="space-y-1.5 text-xs"><div class="flex justify-between text-slate-500"><span>Subtotal</span><span class="font-semibold text-slate-800"><?= format_currency($cartPreview['subtotal']) ?></span></div><?php if ($cartPreview['discount_amount'] > 0): ?><div class="flex justify-between text-emerald-600"><span>Discount</span><span class="font-semibold">-<?= format_currency($cartPreview['discount_amount']) ?></span></div><?php endif; ?><div class="flex justify-between text-slate-500"><span>GST (18%)</span><span class="font-semibold text-slate-800"><?= format_currency($cartPreview['tax_amount']) ?></span></div><div class="flex justify-between text-slate-500"><span>Shipping</span><span class="font-semibold text-slate-800"><?= $cartPreview['shipping_fee'] > 0 ? format_currency($cartPreview['shipping_fee']) : 'FREE' ?></span></div><div class="flex justify-between border-t border-slate-200 pt-2 text-sm font-extrabold text-navy-900"><span>Grand Total</span><span class="text-blue-600"><?= format_currency($cartPreview['grand_total']) ?></span></div></div><div class="grid grid-cols-2 gap-2 pt-1"><a href="<?= url('/cart.php') ?>" class="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-center text-xs font-bold text-slate-700 transition hover:bg-slate-100">View Full Cart</a><a href="<?= url('/checkout.php') ?>" class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-center text-xs font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-indigo-700"><span>Checkout</span><i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></a></div></div>
-        <?php endif; ?>
-    </div>
-
     <!-- Storefront Footer -->
     <footer class="bg-navy-950 text-slate-400 text-xs border-t border-slate-800 ">
         <div class="px-6 py-5">
@@ -210,11 +189,9 @@
         </div>
     </footer>
 
-    <!-- Global Responsive Navigation, Cart Drawer & WCAG Focus Trap Scripts -->
+    <!-- Global Responsive Navigation & Keyboard Shortcut Scripts -->
     <?php require __DIR__ . '/language-script.php'; ?>
     <script>
-        let lastFocusedBeforeCartDrawer = null;
-
         function toggleResponsiveNavbar() {
             const nav = document.getElementById('responsiveMobileNav');
             const icon = document.getElementById('navHamburgerIcon');
@@ -235,69 +212,10 @@
             lucide.createIcons();
         }
 
-        function toggleCartDrawer(open) {
-            const drawer = document.getElementById('cartDrawer');
-            const backdrop = document.getElementById('cartDrawerBackdrop');
-            const trigger = document.getElementById('cartHeaderTrigger');
-            const closeBtn = document.getElementById('cartDrawerCloseBtn');
-            if (!drawer || !backdrop) return;
-
-            if (open) {
-                lastFocusedBeforeCartDrawer = document.activeElement;
-                backdrop.classList.remove('opacity-0', 'pointer-events-none');
-                drawer.classList.remove('translate-x-full');
-                document.body.style.overflow = 'hidden';
-                if (trigger) trigger.setAttribute('aria-expanded', 'true');
-                setTimeout(() => {
-                    if (closeBtn) closeBtn.focus();
-                }, 100);
-            } else {
-                backdrop.classList.add('opacity-0', 'pointer-events-none');
-                drawer.classList.add('translate-x-full');
-                document.body.style.overflow = '';
-                if (trigger) trigger.setAttribute('aria-expanded', 'false');
-                if (lastFocusedBeforeCartDrawer && typeof lastFocusedBeforeCartDrawer.focus === 'function') {
-                    lastFocusedBeforeCartDrawer.focus();
-                }
-            }
-        }
-
-        // WCAG 2.2 Modal Focus Trap for Cart Drawer
-        document.addEventListener('keydown', function(e) {
-            const drawer = document.getElementById('cartDrawer');
-            if (!drawer || drawer.classList.contains('translate-x-full')) return;
-
-            if (e.key === 'Tab') {
-                const focusable = drawer.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-                if (!focusable.length) return;
-                const first = focusable[0];
-                const last = focusable[focusable.length - 1];
-
-                if (e.shiftKey) {
-                    if (document.activeElement === first) {
-                        e.preventDefault();
-                        last.focus();
-                    }
-                } else {
-                    if (document.activeElement === last) {
-                        e.preventDefault();
-                        first.focus();
-                    }
-                }
-            }
-        });
-
-        // Global Escape Key Listener for Modals, Drawers & Dropdowns
+        // Global Escape Key Listener for Search Suggestions & Mobile Nav
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape' || e.key === 'Esc') {
-                // 1. Close Cart Drawer
-                const cartDrawer = document.getElementById('cartDrawer');
-                if (cartDrawer && !cartDrawer.classList.contains('translate-x-full')) {
-                    toggleCartDrawer(false);
-                    return;
-                }
-
-                // 2. Close Search Suggestions Dropdown
+                // 1. Close Search Suggestions Dropdown
                 const dBox = document.getElementById('desktopSearchSuggestions');
                 if (dBox && !dBox.classList.contains('pointer-events-none')) {
                     dBox.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none', 'scale-95');
@@ -315,7 +233,7 @@
                     return;
                 }
 
-                // 3. Close Mobile Navigation Menu
+                // 2. Close Mobile Navigation Menu
                 const mobileNav = document.getElementById('responsiveMobileNav');
                 if (mobileNav && !mobileNav.classList.contains('hidden')) {
                     toggleResponsiveNavbar();

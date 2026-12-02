@@ -107,7 +107,7 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <div class="bg-slate-50 min-h-screen py-6 sm:py-10">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+    <div class="px-6  space-y-6">
 
         <!-- Breadcrumbs (Amazon/Flipkart Style) -->
         <nav aria-label="Breadcrumb" class="flex items-center text-xs font-semibold text-slate-500 space-x-2 print:hidden">

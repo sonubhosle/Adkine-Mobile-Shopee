@@ -3,9 +3,15 @@
  * MobileShopFlat — Admin Staff List
  */
 
-require_once __DIR__ . '/../includes/admin-header.php';
+require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth.php';
 
-// ── POST: Toggle status ───────────────────────────────────────────────────────
+session_init();
+require_role('admin', 'manager');
+
+// ── POST: Toggle status or Delete staff ──────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $action = $_POST['action'] ?? '';
@@ -17,7 +23,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($id === auth_id()) {
-        set_flash('error', 'You cannot modify your own account here.');
+        set_flash('error', 'You cannot modify or delete your own account here.');
+        redirect(url('/admin/staff.php'));
+    }
+
+    $member = db_fetch_one(
+        "SELECT u.id, u.full_name AS name FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.id = ? AND r.slug != 'customer'
+         LIMIT 1",
+        [$id]
+    );
+
+    if (!$member) {
+        set_flash('error', 'Staff member not found.');
         redirect(url('/admin/staff.php'));
     }
 
@@ -25,13 +44,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db_query("UPDATE users SET status = IF(status = 'active', 'suspended', 'active'), updated_at = NOW() WHERE id = ?", [$id]);
         set_flash('success', 'Staff status updated.');
     } elseif ($action === 'delete') {
-        // Soft deactivate
-        db_query("UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = ?", [$id]);
-        set_flash('success', 'Staff member deactivated.');
+        try {
+            db_query("DELETE FROM users WHERE id = ?", [$id]);
+            set_flash('success', "Staff member \"{$member['name']}\" deleted permanently.");
+        } catch (\Throwable $e) {
+            db_query("UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = ?", [$id]);
+            set_flash('warning', "Staff member \"{$member['name']}\" has linked order/POS records and cannot be permanently deleted, so their account was deactivated instead.");
+        }
     }
 
     redirect(url('/admin/staff.php'));
 }
+
+require_once __DIR__ . '/../includes/admin-header.php';
 
 // ── Load staff (all non-customer roles) ──────────────────────────────────────
 $staff = db_fetch_all(
@@ -46,9 +71,10 @@ $staff = db_fetch_all(
 // Role badge helper
 function roleBadge(string $slug, string $name): string {
     $map = [
-        'admin'       => 'bg-purple-50 text-purple-700 border-purple-200',
-        'manager'     => 'bg-blue-50 text-blue-700 border-blue-200',
-        'technician'  => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'admin'          => 'bg-purple-50 text-purple-700 border-purple-200',
+        'manager'        => 'bg-blue-50 text-blue-700 border-blue-200',
+        'technician'     => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'delivery_agent' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
     ];
     $cls = $map[$slug] ?? 'bg-slate-100 text-slate-600 border-slate-200';
     return "<span class=\"inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border $cls\">" . e(ucfirst($name)) . "</span>";
@@ -124,6 +150,17 @@ function roleBadge(string $slug, string $name): string {
                                     class="font-semibold text-xs hover:underline
                                         <?= $m['is_active'] ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' ?>">
                                     <?= $m['is_active'] ? 'Deactivate' : 'Activate' ?>
+                                </button>
+                            </form>
+                            <form method="POST" action="<?= url('/admin/staff.php') ?>"
+                                  onsubmit="return confirm('Permanently delete staff member <?= e(addslashes($m['name'])) ?>? This action cannot be undone.')">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="id" value="<?= (int)$m['id'] ?>">
+                                <button type="submit"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 font-semibold text-xs text-rose-700 transition">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    <span>Delete</span>
                                 </button>
                             </form>
                         </div>

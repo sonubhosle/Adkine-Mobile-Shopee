@@ -603,10 +603,9 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
                         <span class="hidden sm:inline">Book Repair</span>
                     </a>
 
-                    <!-- Shopping Cart Trigger Button: Icon Only (No Price in Header) -->
-                    <button type="button" id="cartHeaderTrigger" onclick="toggleCartDrawer(true)"
+                    <!-- Shopping Cart Link: Direct navigation to Cart Page -->
+                    <a href="<?= url('/cart.php') ?>" id="cartHeaderTrigger"
                         aria-label="View Shopping Cart (<?= $cartPreview['total_items'] ?> items)"
-                        aria-haspopup="dialog" aria-expanded="false" aria-controls="cartDrawer"
                         title="Shopping Cart (<?= $cartPreview['total_items'] ?> items)"
                         class="relative h-10 w-10 rounded-xl border border-slate-200/90 hover:border-blue-400 text-slate-700 hover:bg-blue-50/40 transition-all flex items-center justify-center group shadow-2xs focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0">
                         <div class="relative flex items-center justify-center" aria-hidden="true">
@@ -615,7 +614,7 @@ $seoOgImage = !empty($ogImage) ? e(absolute_url($ogImage)) : e(absolute_url('/pu
                                 <?= $cartPreview['total_items'] ?>
                             </span>
                         </div>
-                    </button>
+                    </a>
 
                     <!-- User Account Dropdown or Sign In -->
                     <?php if (auth()): ?>

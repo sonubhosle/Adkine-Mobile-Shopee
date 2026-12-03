@@ -1,4 +1,9 @@
 <?php
+/**
+ * MobileShopFlat — Admin Expenses Management
+ */
+
+$pageTitle = 'Expenses Management';
 require_once __DIR__ . '/../includes/admin-header.php';
 
 // ── Handle POST actions ───────────────────────────────────────────────────────
@@ -56,25 +61,25 @@ $where  = [];
 $params = [];
 
 if ($filter_category !== '') {
-    $where[]  = 'category = ?';
+    $where[]  = 'e.category = ?';
     $params[] = $filter_category;
 }
 if ($filter_date_from !== '') {
-    $where[]  = 'expense_date >= ?';
+    $where[]  = 'e.expense_date >= ?';
     $params[] = $filter_date_from;
 }
 if ($filter_date_to !== '') {
-    $where[]  = 'expense_date <= ?';
+    $where[]  = 'e.expense_date <= ?';
     $params[] = $filter_date_to;
 }
 if ($filter_search !== '') {
-    $where[]  = 'title LIKE ?';
+    $where[]  = 'e.title LIKE ?';
     $params[] = '%' . $filter_search . '%';
 }
 
 $where_sql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
-$total_rows  = (int)db_fetch_value("SELECT COUNT(*) FROM expenses $where_sql", $params);
+$total_rows  = (int)db_fetch_value("SELECT COUNT(*) FROM expenses e $where_sql", $params);
 $total_pages = max(1, (int)ceil($total_rows / $per_page));
 
 $expenses = db_fetch_all(
@@ -96,264 +101,793 @@ $year_total = (float)db_fetch_value(
 );
 $all_time_total = (float)db_fetch_value("SELECT COALESCE(SUM(amount),0) FROM expenses");
 
-// ── Category badge helper ─────────────────────────────────────────────────────
-function expense_category_badge(string $cat): string {
-    $map = [
-        'operations'  => 'border-blue-200 bg-blue-50 text-blue-700',
-        'marketing'   => 'border-purple-200 bg-purple-50 text-purple-700',
-        'utilities'   => 'border-amber-200 bg-amber-50 text-amber-700',
-        'maintenance' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
-        'repairs'     => 'border-orange-200 bg-orange-50 text-orange-700',
-        'salary'      => 'border-indigo-200 bg-indigo-50 text-indigo-700',
-        'other'       => 'border-slate-200 bg-slate-50 text-slate-700',
+$categories      = ['operations', 'marketing', 'utilities', 'maintenance', 'repairs', 'salary', 'other'];
+$payment_methods = [
+    'cash'          => ['label' => 'Cash',          'dot' => '#10b981'],
+    'bank_transfer' => ['label' => 'Bank Transfer', 'dot' => '#3b82f6'],
+    'upi'           => ['label' => 'UPI',           'dot' => '#8b5cf6'],
+    'card'          => ['label' => 'Card',          'dot' => '#f59e0b'],
+];
+$categoryDots = [
+    'operations'  => '#3b82f6',
+    'marketing'   => '#8b5cf6',
+    'utilities'   => '#f59e0b',
+    'maintenance' => '#10b981',
+    'repairs'     => '#f97316',
+    'salary'      => '#4f46e5',
+    'other'       => '#64748b',
+];
+
+function expCategoryBadge(string $cat): string {
+    $styles = [
+        'operations'  => ['bg' => '#eff6ff', 'text' => '#1d4ed8', 'border' => '#bfdbfe'],
+        'marketing'   => ['bg' => '#f5f3ff', 'text' => '#6d28d9', 'border' => '#ddd6fe'],
+        'utilities'   => ['bg' => '#fffbeb', 'text' => '#b45309', 'border' => '#fde68a'],
+        'maintenance' => ['bg' => '#ecfdf5', 'text' => '#047857', 'border' => '#a7f3d0'],
+        'repairs'     => ['bg' => '#fff7ed', 'text' => '#c2410c', 'border' => '#fed7aa'],
+        'salary'      => ['bg' => '#eef2ff', 'text' => '#4338ca', 'border' => '#c7d2fe'],
+        'other'       => ['bg' => '#f8fafc', 'text' => '#475569', 'border' => '#e2e8f0'],
     ];
-    $cls = $map[$cat] ?? $map['other'];
-    return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ' . $cls . '">' . htmlspecialchars(ucfirst($cat), ENT_QUOTES) . '</span>';
+    $s = $styles[$cat] ?? $styles['other'];
+    return '<span class="exp-badge" style="background:' . $s['bg'] . ';color:' . $s['text'] . ';border-color:' . $s['border'] . ';">'
+         . htmlspecialchars(ucfirst($cat), ENT_QUOTES) . '</span>';
 }
 
-$categories = ['operations', 'marketing', 'utilities', 'maintenance', 'repairs', 'salary', 'other'];
-$payment_methods = ['cash', 'bank_transfer', 'upi', 'card'];
+$selFilterCatLabel = $filter_category !== '' ? ucfirst($filter_category) : 'All Categories';
+$selFilterCatDot   = $categoryDots[$filter_category] ?? '#94a3b8';
 ?>
 
-<div class="space-y-6">
+<style>
+    .exp-wrap {
+        max-width: 1380px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        padding-bottom: 28px;
+    }
+    .exp-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    }
+    .exp-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+    }
+    .exp-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #4f46e5;
+        margin-bottom: 4px;
+    }
+    .exp-title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    .exp-subtitle {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #64748b;
+    }
+    .exp-count-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: 9999px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #475569;
+    }
 
-  <!-- Page header -->
-  <div class="flex items-center justify-between">
-    <h1 class="text-xl font-bold text-slate-900">Expenses</h1>
-    <span class="text-sm text-slate-500"><?= $total_rows ?> total records</span>
+    /* KPI Grid */
+    .exp-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @media (max-width: 768px) {
+        .exp-kpi-grid { grid-template-columns: 1fr; }
+    }
+    .exp-kpi {
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .exp-kpi-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        border-color: #0f172a;
+        color: #ffffff;
+    }
+    .exp-kpi-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .exp-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        margin-bottom: 3px;
+    }
+    .exp-kpi-hero .exp-kpi-label { color: #94a3b8; }
+    .exp-kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+    }
+    .exp-kpi-hero .exp-kpi-value { color: #ffffff; }
+
+    /* Form & Filter Controls */
+    .exp-card-head {
+        padding: 15px 20px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .exp-card-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0;
+    }
+    .exp-form-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        padding: 20px;
+    }
+    @media (max-width: 900px) {
+        .exp-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+        .exp-form-grid { grid-template-columns: 1fr; }
+    }
+    .exp-span-2 { grid-column: span 2 / span 2; }
+    @media (max-width: 600px) {
+        .exp-span-2 { grid-column: span 1 / span 1; }
+    }
+    .exp-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #475569;
+        margin-bottom: 6px;
+    }
+    .exp-input,
+    .exp-textarea {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 11px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        color: #0f172a;
+        outline: none;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .exp-input:focus,
+    .exp-textarea:focus {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .exp-textarea { resize: vertical; min-height: 40px; }
+
+    /* Custom Dropdown */
+    .exp-select { position: relative; width: 100%; }
+    .exp-select-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: 11px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+        cursor: pointer;
+        text-align: left;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .exp-select-btn:hover { border-color: #94a3b8; }
+    .exp-select.is-open .exp-select-btn {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .exp-select-val {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .exp-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 9999px;
+        flex-shrink: 0;
+    }
+    .exp-chevron {
+        width: 15px;
+        height: 15px;
+        color: #64748b;
+        flex-shrink: 0;
+        transition: transform .15s;
+    }
+    .exp-select.is-open .exp-chevron { transform: rotate(180deg); }
+    .exp-select-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        z-index: 60;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+        padding: 5px;
+        display: none;
+        max-height: 240px;
+        overflow-y: auto;
+    }
+    .exp-select.is-open .exp-select-menu { display: block; }
+    .exp-select-opt {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        font-size: 13px;
+        font-weight: 500;
+        color: #334155;
+        cursor: pointer;
+        text-align: left;
+    }
+    .exp-select-opt:hover { background: #f8fafc; color: #0f172a; }
+    .exp-select-opt.is-selected {
+        background: #eef2ff;
+        color: #4338ca;
+        font-weight: 700;
+    }
+
+    /* Buttons */
+    .exp-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 18px;
+        border-radius: 11px;
+        border: none;
+        background: #4f46e5;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background .15s, transform .1s;
+    }
+    .exp-btn-primary:hover { background: #4338ca; }
+    .exp-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 15px;
+        border-radius: 11px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background .15s;
+    }
+    .exp-btn-secondary:hover { background: #f1f5f9; }
+    .exp-btn-danger-sm {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid #fecdd3;
+        background: #fff1f2;
+        color: #be123c;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background .15s;
+    }
+    .exp-btn-danger-sm:hover { background: #ffe4e6; }
+
+    /* Filter Bar */
+    .exp-filter-bar {
+        padding: 16px 20px;
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 0.9fr 0.9fr auto;
+        gap: 12px;
+        align-items: end;
+    }
+    @media (max-width: 1024px) {
+        .exp-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+        .exp-filter-bar { grid-template-columns: 1fr; }
+    }
+
+    /* Table */
+    .exp-table-wrap { overflow-x: auto; }
+    .exp-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .exp-table th {
+        background: #f8fafc;
+        padding: 11px 16px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+    .exp-table td {
+        padding: 13px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        color: #334155;
+        vertical-align: middle;
+    }
+    .exp-table tbody tr:hover { background: #f8fafc; }
+    .exp-table tbody tr:last-child td { border-bottom: none; }
+    .exp-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        border: 1px solid;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .exp-method-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 8px;
+        background: #f1f5f9;
+        color: #334155;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: capitalize;
+        white-space: nowrap;
+    }
+    .exp-pagination {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 20px;
+        border-top: 1px solid #f1f5f9;
+        background: #fafafa;
+        border-bottom-left-radius: 16px;
+        border-bottom-right-radius: 16px;
+    }
+    .exp-page-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 9px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        transition: all .15s;
+    }
+    .exp-page-btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .exp-page-btn.is-active {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #ffffff;
+    }
+</style>
+
+<div class="exp-wrap">
+
+  <!-- Header -->
+  <div class="exp-header">
+    <div>
+      <div class="exp-eyebrow">
+        <i data-lucide="wallet" style="width:14px;height:14px;"></i>
+        Financial Ledger
+      </div>
+      <h1 class="exp-title">Expenses Management</h1>
+      <p class="exp-subtitle">Track operational costs, store overheads, salaries, and supplier payouts.</p>
+    </div>
+    <span class="exp-count-pill">
+      <i data-lucide="layers" style="width:14px;height:14px;color:#4f46e5;"></i>
+      <?= number_format($total_rows) ?> matching records
+    </span>
   </div>
 
-  <!-- ── SUMMARY STATS ──────────────────────────────────────────────────────── -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
-      <div class="flex items-center gap-3">
-        <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-50">
-          <i data-lucide="calendar" class="w-5 h-5 text-indigo-600"></i>
-        </span>
-        <div>
-          <p class="text-xs text-slate-500 font-semibold uppercase tracking-wide">This Month</p>
-          <p class="text-lg font-bold text-slate-900"><?= format_currency($month_total) ?></p>
-        </div>
+  <!-- Summary KPIs -->
+  <div class="exp-kpi-grid">
+    <div class="exp-card exp-kpi exp-kpi-hero">
+      <span class="exp-kpi-icon" style="background:rgba(99,102,241,0.22);color:#a5b4fc;">
+        <i data-lucide="calendar" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="exp-kpi-label">This Month</div>
+        <div class="exp-kpi-value"><?= format_currency($month_total) ?></div>
       </div>
     </div>
-    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
-      <div class="flex items-center gap-3">
-        <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-50">
-          <i data-lucide="trending-up" class="w-5 h-5 text-emerald-600"></i>
-        </span>
-        <div>
-          <p class="text-xs text-slate-500 font-semibold uppercase tracking-wide">This Year</p>
-          <p class="text-lg font-bold text-slate-900"><?= format_currency($year_total) ?></p>
-        </div>
+    <div class="exp-card exp-kpi">
+      <span class="exp-kpi-icon" style="background:#ecfdf5;color:#059669;">
+        <i data-lucide="trending-up" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="exp-kpi-label">This Year</div>
+        <div class="exp-kpi-value"><?= format_currency($year_total) ?></div>
       </div>
     </div>
-    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
-      <div class="flex items-center gap-3">
-        <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-amber-50">
-          <i data-lucide="wallet" class="w-5 h-5 text-amber-600"></i>
-        </span>
-        <div>
-          <p class="text-xs text-slate-500 font-semibold uppercase tracking-wide">All Time</p>
-          <p class="text-lg font-bold text-slate-900"><?= format_currency($all_time_total) ?></p>
-        </div>
+    <div class="exp-card exp-kpi">
+      <span class="exp-kpi-icon" style="background:#fffbeb;color:#d97706;">
+        <i data-lucide="landmark" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="exp-kpi-label">All Time Total</div>
+        <div class="exp-kpi-value"><?= format_currency($all_time_total) ?></div>
       </div>
     </div>
   </div>
 
-  <!-- ── CREATE FORM ────────────────────────────────────────────────────────── -->
-  <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
-      <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
-      <span class="font-bold text-slate-800 text-sm">Record New Expense</span>
+  <!-- Record New Expense -->
+  <div class="exp-card">
+    <div class="exp-card-head">
+      <h2 class="exp-card-title">
+        <i data-lucide="plus-circle" style="width:16px;height:16px;color:#4f46e5;"></i>
+        Record New Expense
+      </h2>
+      <span style="font-size:12px;color:#64748b;">Fields marked * are required</span>
     </div>
-    <form method="POST" action="<?= url('admin/expenses.php') ?>" class="p-5">
+    <form method="POST" action="<?= url('admin/expenses.php') ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="create">
 
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-
-        <!-- Title -->
-        <div class="lg:col-span-2">
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Title <span class="text-rose-500">*</span></label>
-          <input type="text" name="title" required placeholder="e.g. Office rent payment"
-                 class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
+      <div class="exp-form-grid">
+        <div class="exp-span-2">
+          <label class="exp-label">Expense Title <span style="color:#e11d48;">*</span></label>
+          <input type="text" name="title" required placeholder="e.g. Monthly shop rent or electricity bill" class="exp-input">
         </div>
 
-        <!-- Category -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Category <span class="text-rose-500">*</span></label>
-          <select name="category" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-            <?php foreach ($categories as $cat): ?>
-              <option value="<?= $cat ?>"><?= ucfirst($cat) ?></option>
-            <?php endforeach; ?>
-          </select>
+          <label class="exp-label">Category <span style="color:#e11d48;">*</span></label>
+          <div class="exp-select" data-exp-select>
+            <input type="hidden" name="category" value="operations">
+            <button type="button" class="exp-select-btn" aria-expanded="false">
+              <span class="exp-select-val">
+                <span class="exp-dot" style="background:#3b82f6;"></span>
+                <span data-exp-label>Operations</span>
+              </span>
+              <i data-lucide="chevron-down" class="exp-chevron"></i>
+            </button>
+            <div class="exp-select-menu">
+              <?php foreach ($categories as $cat): ?>
+                <button type="button" class="exp-select-opt <?= $cat === 'operations' ? 'is-selected' : '' ?>"
+                        data-value="<?= e($cat) ?>" data-label="<?= e(ucfirst($cat)) ?>" data-dot="<?= $categoryDots[$cat] ?? '#64748b' ?>">
+                  <span class="exp-select-val">
+                    <span class="exp-dot" style="background:<?= $categoryDots[$cat] ?? '#64748b' ?>;"></span>
+                    <span><?= e(ucfirst($cat)) ?></span>
+                  </span>
+                </button>
+              <?php endforeach; ?>
+            </div>
+          </div>
         </div>
 
-        <!-- Amount -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Amount <span class="text-rose-500">*</span></label>
-          <input type="number" name="amount" required min="0.01" step="0.01" placeholder="0.00"
-                 class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
+          <label class="exp-label">Amount <span style="color:#e11d48;">*</span></label>
+          <input type="number" name="amount" required min="0.01" step="0.01" placeholder="0.00" class="exp-input" style="font-variant-numeric:tabular-nums;">
         </div>
 
-        <!-- Expense Date -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Expense Date <span class="text-rose-500">*</span></label>
-          <input type="date" name="expense_date" required value="<?= date('Y-m-d') ?>"
-                 class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
+          <label class="exp-label">Expense Date <span style="color:#e11d48;">*</span></label>
+          <input type="date" name="expense_date" required value="<?= date('Y-m-d') ?>" class="exp-input">
         </div>
 
-        <!-- Payment Method -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Method</label>
-          <select name="payment_method" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-            <option value="cash">Cash</option>
-            <option value="bank_transfer">Bank Transfer</option>
-            <option value="upi">UPI</option>
-            <option value="card">Card</option>
-          </select>
+          <label class="exp-label">Payment Method</label>
+          <div class="exp-select" data-exp-select>
+            <input type="hidden" name="payment_method" value="cash">
+            <button type="button" class="exp-select-btn" aria-expanded="false">
+              <span class="exp-select-val">
+                <span class="exp-dot" style="background:#10b981;"></span>
+                <span data-exp-label>Cash</span>
+              </span>
+              <i data-lucide="chevron-down" class="exp-chevron"></i>
+            </button>
+            <div class="exp-select-menu">
+              <?php foreach ($payment_methods as $pmKey => $pmMeta): ?>
+                <button type="button" class="exp-select-opt <?= $pmKey === 'cash' ? 'is-selected' : '' ?>"
+                        data-value="<?= e($pmKey) ?>" data-label="<?= e($pmMeta['label']) ?>" data-dot="<?= $pmMeta['dot'] ?>">
+                  <span class="exp-select-val">
+                    <span class="exp-dot" style="background:<?= $pmMeta['dot'] ?>;"></span>
+                    <span><?= e($pmMeta['label']) ?></span>
+                  </span>
+                </button>
+              <?php endforeach; ?>
+            </div>
+          </div>
         </div>
 
-        <!-- Reference Number -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Reference # <span class="text-slate-400 font-normal">(optional)</span></label>
-          <input type="text" name="reference_number" placeholder="Receipt / Transaction ID"
-                 class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
+          <label class="exp-label">Reference # <span style="font-weight:500;text-transform:none;color:#94a3b8;">(optional)</span></label>
+          <input type="text" name="reference_number" placeholder="Receipt / Transaction ID" class="exp-input">
         </div>
 
-        <!-- Notes -->
-        <div class="lg:col-span-2">
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Notes <span class="text-slate-400 font-normal">(optional)</span></label>
-          <textarea name="notes" rows="2" placeholder="Additional details…"
-                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none resize-none"></textarea>
+        <div class="exp-span-2">
+          <label class="exp-label">Notes <span style="font-weight:500;text-transform:none;color:#94a3b8;">(optional)</span></label>
+          <textarea name="notes" rows="1" placeholder="Additional details or vendor remarks…" class="exp-textarea"></textarea>
         </div>
-
       </div>
 
-      <div class="mt-4 flex justify-end">
-        <button type="submit"
-                class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition">
-          <i data-lucide="plus" class="w-4 h-4"></i>
+      <div style="padding:0 20px 18px;display:flex;justify-content:flex-end;">
+        <button type="submit" class="exp-btn-primary">
+          <i data-lucide="plus" style="width:15px;height:15px;"></i>
           Record Expense
         </button>
       </div>
     </form>
   </div>
 
-  <!-- ── FILTERS ────────────────────────────────────────────────────────────── -->
-  <form method="GET" action="<?= url('admin/expenses.php') ?>"
-        class="bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-wrap gap-3 items-end">
-    <div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">Search Title</label>
-      <input type="text" name="search" value="<?= e($filter_search) ?>" placeholder="Search…"
-             class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-    </div>
-    <div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
-      <select name="category" class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-        <option value="">All Categories</option>
-        <?php foreach ($categories as $cat): ?>
-          <option value="<?= $cat ?>" <?= $filter_category === $cat ? 'selected' : '' ?>><?= ucfirst($cat) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </div>
-    <div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">Date From</label>
-      <input type="date" name="date_from" value="<?= e($filter_date_from) ?>"
-             class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-    </div>
-    <div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">Date To</label>
-      <input type="date" name="date_to" value="<?= e($filter_date_to) ?>"
-             class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
-    </div>
-    <div class="flex gap-2">
-      <button type="submit"
-              class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition">
-        <i data-lucide="search" class="w-4 h-4"></i> Filter
-      </button>
-      <a href="<?= url('admin/expenses.php') ?>"
-         class="inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 transition">
-        <i data-lucide="x" class="w-4 h-4"></i> Clear
-      </a>
-    </div>
-  </form>
+  <!-- Filter & Ledger Card -->
+  <div class="exp-card">
+    <form method="GET" action="<?= url('admin/expenses.php') ?>" class="exp-filter-bar" style="border-bottom:1px solid #f1f5f9;">
+      <div>
+        <label class="exp-label">Search Title</label>
+        <input type="text" name="search" value="<?= e($filter_search) ?>" placeholder="Search by expense title…" class="exp-input">
+      </div>
+      <div>
+        <label class="exp-label">Category</label>
+        <div class="exp-select" data-exp-select>
+          <input type="hidden" name="category" value="<?= e($filter_category) ?>">
+          <button type="button" class="exp-select-btn" aria-expanded="false">
+            <span class="exp-select-val">
+              <span class="exp-dot" style="background:<?= $selFilterCatDot ?>;"></span>
+              <span data-exp-label><?= e($selFilterCatLabel) ?></span>
+            </span>
+            <i data-lucide="chevron-down" class="exp-chevron"></i>
+          </button>
+          <div class="exp-select-menu">
+            <button type="button" class="exp-select-opt <?= $filter_category === '' ? 'is-selected' : '' ?>"
+                    data-value="" data-label="All Categories" data-dot="#94a3b8">
+              <span class="exp-select-val">
+                <span class="exp-dot" style="background:#94a3b8;"></span>
+                <span>All Categories</span>
+              </span>
+            </button>
+            <?php foreach ($categories as $cat): ?>
+              <button type="button" class="exp-select-opt <?= $filter_category === $cat ? 'is-selected' : '' ?>"
+                      data-value="<?= e($cat) ?>" data-label="<?= e(ucfirst($cat)) ?>" data-dot="<?= $categoryDots[$cat] ?? '#64748b' ?>">
+                <span class="exp-select-val">
+                  <span class="exp-dot" style="background:<?= $categoryDots[$cat] ?? '#64748b' ?>;"></span>
+                  <span><?= e(ucfirst($cat)) ?></span>
+                </span>
+              </button>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      </div>
+      <div>
+        <label class="exp-label">Date From</label>
+        <input type="date" name="date_from" value="<?= e($filter_date_from) ?>" class="exp-input">
+      </div>
+      <div>
+        <label class="exp-label">Date To</label>
+        <input type="date" name="date_to" value="<?= e($filter_date_to) ?>" class="exp-input">
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="submit" class="exp-btn-primary">
+          <i data-lucide="search" style="width:14px;height:14px;"></i>
+          Filter
+        </button>
+        <a href="<?= url('admin/expenses.php') ?>" class="exp-btn-secondary">
+          <i data-lucide="rotate-ccw" style="width:14px;height:14px;"></i>
+          Clear
+        </a>
+      </div>
+    </form>
 
-  <!-- ── EXPENSES TABLE ─────────────────────────────────────────────────────── -->
-  <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
-    <table class="min-w-full text-sm">
-      <thead>
-        <tr class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 font-bold">
-          <th class="px-4 py-3 text-left">Title</th>
-          <th class="px-4 py-3 text-left">Category</th>
-          <th class="px-4 py-3 text-right">Amount</th>
-          <th class="px-4 py-3 text-left">Date</th>
-          <th class="px-4 py-3 text-left">Payment Method</th>
-          <th class="px-4 py-3 text-left">Reference #</th>
-          <th class="px-4 py-3 text-left">Created By</th>
-          <th class="px-4 py-3 text-left">Actions</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        <?php if (empty($expenses)): ?>
+    <div class="exp-table-wrap">
+      <table class="exp-table">
+        <thead>
           <tr>
-            <td colspan="8" class="px-4 py-10 text-center text-slate-400 text-sm">No expenses found.</td>
+            <th>Title &amp; Notes</th>
+            <th>Category</th>
+            <th style="text-align:right;">Amount</th>
+            <th>Date</th>
+            <th>Payment Method</th>
+            <th>Reference #</th>
+            <th>Created By</th>
+            <th style="text-align:right;">Actions</th>
           </tr>
-        <?php else: ?>
-          <?php foreach ($expenses as $exp): ?>
-            <tr class="hover:bg-slate-50 transition-colors">
-              <td class="px-4 py-3 font-medium text-slate-800">
-                <?= e($exp['title']) ?>
-                <?php if ($exp['notes']): ?>
-                  <p class="text-xs text-slate-400 mt-0.5 truncate max-w-xs"><?= e($exp['notes']) ?></p>
-                <?php endif; ?>
-              </td>
-              <td class="px-4 py-3"><?= expense_category_badge($exp['category']) ?></td>
-              <td class="px-4 py-3 text-right font-semibold text-slate-900"><?= format_currency($exp['amount']) ?></td>
-              <td class="px-4 py-3 text-slate-600"><?= e(date('d M Y', strtotime($exp['expense_date']))) ?></td>
-              <td class="px-4 py-3 capitalize text-slate-600"><?= e(str_replace('_', ' ', $exp['payment_method'])) ?></td>
-              <td class="px-4 py-3 text-slate-500 font-mono text-xs"><?= !empty($exp['reference_number']) ? e($exp['reference_number']) : '—' ?></td>
-              <td class="px-4 py-3 text-slate-600"><?= e($exp['creator_name'] ?? '—') ?></td>
-              <td class="px-4 py-3">
-                <form method="POST" action="<?= url('admin/expenses.php') ?>"
-                      onsubmit="return confirm('Delete this expense permanently?')">
-                  <?= csrf_field() ?>
-                  <input type="hidden" name="action" value="delete">
-                  <input type="hidden" name="id" value="<?= (int)$exp['id'] ?>">
-                  <button type="submit"
-                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
-                    <i data-lucide="trash-2" class="w-3 h-3"></i> Delete
-                  </button>
-                </form>
+        </thead>
+        <tbody>
+          <?php if (empty($expenses)): ?>
+            <tr>
+              <td colspan="8" style="padding:44px 16px;text-align:center;color:#94a3b8;">
+                <i data-lucide="receipt" style="width:28px;height:28px;margin:0 auto 8px;display:block;opacity:.5;"></i>
+                No expense records match your filters.
               </td>
             </tr>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </tbody>
-    </table>
+          <?php else: ?>
+            <?php foreach ($expenses as $exp): ?>
+              <?php $pmDot = $payment_methods[$exp['payment_method']]['dot'] ?? '#64748b'; ?>
+              <tr>
+                <td>
+                  <div style="font-weight:700;color:#0f172a;"><?= e($exp['title']) ?></div>
+                  <?php if (!empty($exp['notes'])): ?>
+                    <div style="font-size:12px;color:#64748b;margin-top:2px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                      <?= e($exp['notes']) ?>
+                    </div>
+                  <?php endif; ?>
+                </td>
+                <td><?= expCategoryBadge((string)$exp['category']) ?></td>
+                <td style="text-align:right;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">
+                  <?= format_currency($exp['amount']) ?>
+                </td>
+                <td style="color:#475569;white-space:nowrap;">
+                  <?= e(date('d M Y', strtotime($exp['expense_date']))) ?>
+                </td>
+                <td>
+                  <span class="exp-method-pill">
+                    <span class="exp-dot" style="background:<?= $pmDot ?>;"></span>
+                    <?= e(str_replace('_', ' ', $exp['payment_method'])) ?>
+                  </span>
+                </td>
+                <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#64748b;">
+                  <?= !empty($exp['reference_number']) ? e($exp['reference_number']) : '—' ?>
+                </td>
+                <td style="color:#475569;"><?= e($exp['creator_name'] ?? '—') ?></td>
+                <td style="text-align:right;">
+                  <form method="POST" action="<?= url('admin/expenses.php') ?>"
+                        onsubmit="return confirm('Delete this expense permanently?')" style="display:inline-block;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="<?= (int)$exp['id'] ?>">
+                    <button type="submit" class="exp-btn-danger-sm">
+                      <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
+                      Delete
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <?php if ($total_pages > 1): ?>
+      <div class="exp-pagination">
+        <span style="font-size:12px;font-weight:600;color:#64748b;">
+          Page <?= $page ?> of <?= $total_pages ?> · <?= number_format($total_rows) ?> records
+        </span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <?php for ($p = 1; $p <= $total_pages; $p++): ?>
+            <?php $q = http_build_query(array_merge($_GET, ['page' => $p])); ?>
+            <a href="<?= url('admin/expenses.php') ?>?<?= $q ?>"
+               class="exp-page-btn <?= $p === $page ? 'is-active' : '' ?>">
+              <?= $p ?>
+            </a>
+          <?php endfor; ?>
+        </div>
+      </div>
+    <?php endif; ?>
   </div>
 
-  <!-- ── PAGINATION ─────────────────────────────────────────────────────────── -->
-  <?php if ($total_pages > 1): ?>
-    <div class="flex items-center justify-between">
-      <p class="text-sm text-slate-500">
-        Page <?= $page ?> of <?= $total_pages ?> &nbsp;·&nbsp; <?= $total_rows ?> records
-      </p>
-      <div class="flex gap-1">
-        <?php for ($p = 1; $p <= $total_pages; $p++): ?>
-          <?php
-            $q = http_build_query(array_merge($_GET, ['page' => $p]));
-          ?>
-          <a href="<?= url('admin/expenses.php') ?>?<?= $q ?>"
-             class="px-3 py-1 rounded-lg text-sm font-semibold transition
-                    <?= $p === $page ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' ?>">
-            <?= $p ?>
-          </a>
-        <?php endfor; ?>
-      </div>
-    </div>
-  <?php endif; ?>
-
 </div>
+
+<script>
+(function () {
+  var selects = document.querySelectorAll('[data-exp-select]');
+  function closeAll(except) {
+    selects.forEach(function (el) {
+      if (el !== except) {
+        el.classList.remove('is-open');
+        var btn = el.querySelector('.exp-select-btn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  selects.forEach(function (el) {
+    var btn = el.querySelector('.exp-select-btn');
+    var input = el.querySelector('input[type="hidden"]');
+    var labelEl = el.querySelector('[data-exp-label]');
+    var dotEl = btn ? btn.querySelector('.exp-dot') : null;
+    if (!btn) return;
+
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var willOpen = !el.classList.contains('is-open');
+      closeAll(el);
+      el.classList.toggle('is-open', willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    el.querySelectorAll('.exp-select-opt').forEach(function (opt) {
+      opt.addEventListener('click', function () {
+        var val = opt.getAttribute('data-value') || '';
+        var lbl = opt.getAttribute('data-label') || '';
+        var dot = opt.getAttribute('data-dot') || '#64748b';
+        if (input) input.value = val;
+        if (labelEl) labelEl.textContent = lbl;
+        if (dotEl) dotEl.style.background = dot;
+        el.querySelectorAll('.exp-select-opt').forEach(function (o) {
+          o.classList.toggle('is-selected', o === opt);
+        });
+        closeAll(null);
+      });
+    });
+  });
+
+  document.addEventListener('click', function () { closeAll(null); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAll(null);
+  });
+})();
+</script>
 
 <?php require_once __DIR__ . '/../includes/admin-footer.php'; ?>

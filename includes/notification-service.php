@@ -185,3 +185,85 @@ function deliver_customer_update(int $userId, string $type, array $values): arra
     }
     return $delivered;
 }
+
+/**
+ * Sends a repair-ready confirmation to both the customer's email and mobile number
+ * when a repair ticket transitions to `ready_for_delivery`.
+ */
+function deliver_repair_ready_confirmation(array $repair): array
+{
+    require_once __DIR__ . '/mailer.php';
+
+    $storeName = app_secret('mail_from_name', 'SMTP_FROM_NAME', 'Adkine Mobile Shopee');
+    $ticket    = (string)($repair['repair_ticket_number'] ?? '');
+    $custName  = (string)($repair['customer_name'] ?? 'Customer');
+    $device    = trim(((string)($repair['device_brand'] ?? '')) . ' ' . ((string)($repair['device_model'] ?? '')));
+    $isPickup  = (($repair['service_mode'] ?? '') === 'pickup');
+    $totalCost = (float)($repair['final_cost'] > 0 ? $repair['final_cost'] : ($repair['estimated_cost'] ?? 0));
+    $advance   = (float)($repair['advance_paid'] ?? 0);
+    $balance   = max(0.0, $totalCost - $advance);
+    $trackUrl  = absolute_url('/repair-track.php?ticket=' . urlencode($ticket) . '&phone=' . urlencode((string)($repair['customer_phone'] ?? '')));
+
+    $actionLine = $isPickup
+        ? 'Your repaired device is ready and will be dispatched for doorstep delivery shortly.'
+        : 'Your repaired device is ready for pickup at our store.';
+
+    $subject = "Your {$device} Repair (#{$ticket}) is Ready!";
+    $plainBody = "Hello {$custName},\n\n"
+        . "Great news! {$actionLine}\n\n"
+        . "Ticket Number: {$ticket}\n"
+        . "Device: {$device}\n"
+        . ($totalCost > 0 ? "Total Repair Cost: " . format_currency($totalCost) . "\n" : '')
+        . ($balance > 0 ? "Balance Due: " . format_currency($balance) . "\n" : "Payment Status: Settled\n")
+        . "\nTrack your ticket: {$trackUrl}\n\n"
+        . "Thank you,\n{$storeName}";
+
+    $htmlBody = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+        . '<body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172033;">'
+        . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f6fb;padding:32px 12px;">'
+        . '<tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">'
+        . '<tr><td style="padding:24px 28px;background:#0f172a;color:#ffffff;">'
+        . '<div style="font-size:18px;font-weight:700;">' . e($storeName) . '</div>'
+        . '<div style="margin-top:4px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:#6ee7b7;">REPAIR READY FOR ' . ($isPickup ? 'DELIVERY' : 'PICKUP') . '</div>'
+        . '</td></tr>'
+        . '<tr><td style="padding:28px;">'
+        . '<h1 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Your device is ready!</h1>'
+        . '<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">Hello ' . e($custName) . ', ' . e($actionLine) . '</p>'
+        . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">'
+        . '<tr><td style="padding:16px 18px;font-size:13px;line-height:1.7;color:#334155;">'
+        . '<div><strong>Ticket #:</strong> ' . e($ticket) . '</div>'
+        . '<div><strong>Device:</strong> ' . e($device) . '</div>'
+        . ($totalCost > 0 ? '<div><strong>Total Cost:</strong> ' . e(format_currency($totalCost)) . '</div>' : '')
+        . '<div><strong>Balance Due:</strong> <strong style="color:#047857;">' . ($balance > 0 ? e(format_currency($balance)) : 'Paid / ₹0.00') . '</strong></div>'
+        . '</td></tr></table>'
+        . '<div style="margin-top:22px;"><a href="' . e($trackUrl) . '" style="display:inline-block;padding:11px 20px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:700;">View Repair Details</a></div>'
+        . '</td></tr></table></td></tr></table></body></html>';
+
+    $smsMessage = "{$storeName}: Your {$device} (Ticket #{$ticket}) repair is READY for "
+        . ($isPickup ? 'delivery' : 'pickup') . '.'
+        . ($balance > 0 ? ' Balance due: Rs.' . number_format($balance, 2) . '.' : '')
+        . ' Thank you!';
+
+    $delivered = ['email' => false, 'sms' => false];
+
+    $email = trim((string)($repair['customer_email'] ?? ''));
+    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        try {
+            send_smtp_email($email, $subject, $plainBody, $htmlBody);
+            $delivered['email'] = true;
+        } catch (\Throwable $e) {
+            error_log('Repair ready email failed for ' . $ticket . ': ' . $e->getMessage());
+        }
+    }
+
+    $phone = trim((string)($repair['customer_phone'] ?? ''));
+    if ($phone !== '') {
+        try {
+            $delivered['sms'] = send_sms_notification($phone, $smsMessage);
+        } catch (\Throwable $e) {
+            error_log('Repair ready SMS failed for ' . $ticket . ': ' . $e->getMessage());
+        }
+    }
+
+    return $delivered;
+}

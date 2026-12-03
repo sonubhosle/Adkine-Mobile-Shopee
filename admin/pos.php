@@ -1,10 +1,22 @@
 <?php
-require_once __DIR__ . '/../includes/admin-header.php';
+/**
+ * MobileShopFlat — Admin Counter POS Terminal
+ */
+
+require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/inventory-functions.php';
 
-// ── AJAX Product Search Endpoint ──────────────────────────────────────────────
+session_init();
+
+// ── AJAX Product Search Endpoint (before HTML output) ─────────────────────────
 if (isset($_GET['action']) && $_GET['action'] === 'search') {
-    $q = trim($_GET['q'] ?? '');
+    if (!is_logged_in()) {
+        json_response(['success' => false, 'products' => []], 401);
+    }
+    $q = trim((string)($_GET['q'] ?? ''));
     if (strlen($q) < 1) {
         json_response(['success' => false, 'products' => []]);
     }
@@ -12,8 +24,12 @@ if (isset($_GET['action']) && $_GET['action'] === 'search') {
     $like = '%' . $q . '%';
     $results = db_fetch_all(
         "SELECT p.id, p.name, p.sku, p.base_price, p.sale_price, p.thumbnail,
-                pv.id AS variant_id, pv.variant_name, pv.sku AS variant_sku,
-                (CASE WHEN p.sale_price > 0 THEN p.sale_price ELSE p.base_price END) + COALESCE(pv.additional_price, 0) AS variant_price,
+                pv.id AS variant_id, pv.variant_name, pv.sku AS variant_sku, pv.image AS variant_image,
+                CASE
+                    WHEN pv.id IS NOT NULL AND pv.sale_price > 0 THEN pv.sale_price
+                    WHEN pv.id IS NOT NULL AND pv.base_price > 0 THEN pv.base_price
+                    ELSE (CASE WHEN p.sale_price > 0 THEN p.sale_price ELSE p.base_price END) + COALESCE(pv.additional_price, 0)
+                END AS variant_price,
                 COALESCE(inv.current_stock, 0) AS stock
            FROM products p
       LEFT JOIN product_variants pv ON pv.product_id = p.id AND pv.is_active = 1
@@ -36,25 +52,28 @@ if (isset($_GET['action']) && $_GET['action'] === 'search') {
             'sku'          => $r['variant_sku'] ?: $r['sku'],
             'price'        => $price,
             'stock'        => (int)$r['stock'],
-            'thumbnail'    => $r['thumbnail'] ?: null,
+            'thumbnail'    => $r['variant_image'] ?: ($r['thumbnail'] ?: null),
         ];
     }
 
     json_response(['success' => true, 'products' => $formatted]);
 }
 
+$pageTitle = 'POS Cash Register Terminal';
+require_once __DIR__ . '/../includes/admin-header.php';
+
 // ── Handle POS Sale Submission ────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
 
-    $customer_name   = trim($_POST['customer_name'] ?? 'Walk-in Customer');
-    $customer_phone  = trim($_POST['customer_phone'] ?? '');
-    $payment_method  = $_POST['payment_method'] ?? 'cash';
+    $customer_name   = trim((string)($_POST['customer_name'] ?? 'Walk-in Customer'));
+    $customer_phone  = trim((string)($_POST['customer_phone'] ?? ''));
+    $payment_method  = (string)($_POST['payment_method'] ?? 'cash');
     $discount_amount = max(0.0, (float)($_POST['discount_amount'] ?? 0));
     $amount_paid     = max(0.0, (float)($_POST['amount_paid'] ?? 0));
-    $notes           = trim($_POST['notes'] ?? '');
+    $notes           = trim((string)($_POST['notes'] ?? ''));
 
-    $cart_json = $_POST['cart_data'] ?? '[]';
+    $cart_json  = (string)($_POST['cart_data'] ?? '[]');
     $cart_items = json_decode($cart_json, true) ?: [];
 
     if (empty($cart_items)) {
@@ -73,7 +92,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $qty = max(1, (int)($item['quantity'] ?? 1));
             $unit_price = max(0.0, (float)($item['price'] ?? 0));
 
-            // Check current stock
             $stock_row = db_fetch_one(
                 "SELECT current_stock FROM inventory WHERE product_id = ? AND (variant_id = ? OR (? IS NULL AND variant_id IS NULL)) FOR UPDATE",
                 [$pid, $vid, $vid]
@@ -98,18 +116,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
 
-        // Standard 18% GST (Tax included in retail price)
-        $tax_amount = round($subtotal * (18 / 118), 2);
+        $tax_amount  = round($subtotal * (18 / 118), 2);
         $grand_total = max(0.0, round($subtotal - $discount_amount, 2));
 
         if ($amount_paid < $grand_total && $payment_method === 'cash') {
-            $amount_paid = $grand_total; // default to exact if not entered
+            $amount_paid = $grand_total;
         }
         $change_returned = max(0.0, round($amount_paid - $grand_total, 2));
 
         $invoice_number = 'POS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
 
-        // 1. Insert pos_sales
         $sale_id = db_insert(
             "INSERT INTO pos_sales (invoice_number, cashier_id, customer_name, customer_phone, subtotal, tax_amount, discount_amount, grand_total, payment_method, amount_paid, change_returned, status, notes, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, NOW())",
@@ -129,7 +145,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]
         );
 
-        // 2. Insert pos_sale_items and deduct stock
         foreach ($items_to_process as $it) {
             db_insert(
                 "INSERT INTO pos_sale_items (pos_sale_id, product_id, variant_id, product_name, variant_name, sku, unit_price, quantity, tax_rate, total_price)
@@ -147,7 +162,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]
             );
 
-            // Deduct stock from inventory
             inventory_deduct_stock(
                 $it['product_id'],
                 $it['variant_id'],
@@ -159,7 +173,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         }
 
-        // 3. Create master invoice
         $inv_id = db_insert(
             "INSERT INTO invoices (invoice_number, invoice_type, reference_id, subtotal, tax_amount, discount_amount, grand_total, status, issued_at)
              VALUES (?, 'pos', ?, ?, ?, ?, ?, 'paid', NOW())",
@@ -179,8 +192,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Quick products list (top in-stock products)
 $quick_products = db_fetch_all(
     "SELECT p.id, p.name, p.sku, p.base_price, p.sale_price, p.thumbnail,
-            pv.id AS variant_id, pv.variant_name, pv.sku AS variant_sku,
-            (CASE WHEN p.sale_price > 0 THEN p.sale_price ELSE p.base_price END) + COALESCE(pv.additional_price, 0) AS variant_price,
+            pv.id AS variant_id, pv.variant_name, pv.sku AS variant_sku, pv.image AS variant_image,
+            CASE
+                WHEN pv.id IS NOT NULL AND pv.sale_price > 0 THEN pv.sale_price
+                WHEN pv.id IS NOT NULL AND pv.base_price > 0 THEN pv.base_price
+                ELSE (CASE WHEN p.sale_price > 0 THEN p.sale_price ELSE p.base_price END) + COALESCE(pv.additional_price, 0)
+            END AS variant_price,
             COALESCE(inv.current_stock, 0) AS stock
        FROM products p
   LEFT JOIN product_variants pv ON pv.product_id = p.id AND pv.is_active = 1
@@ -189,211 +206,564 @@ $quick_products = db_fetch_all(
    ORDER BY inv.current_stock DESC, p.name ASC
       LIMIT 12"
 );
-
-$pageTitle = 'POS Cash Register Terminal';
 ?>
 
-<div class="h-full flex flex-col space-y-4 max-w-[1600px] mx-auto">
-    <!-- Top Bar -->
-    <div class="flex items-center justify-between pb-2 border-b border-slate-200">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-sm">
-                <i data-lucide="calculator" class="w-5 h-5"></i>
-            </div>
-            <div>
-                <h1 class="text-xl font-black text-slate-900 tracking-tight">Counter POS Terminal</h1>
-                <p class="text-xs text-slate-500">Scan barcode or search products to process in-store sales</p>
-            </div>
-        </div>
-        <div class="flex items-center gap-2">
-            <a href="<?= url('/admin/invoices.php?type=pos') ?>" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
-                <i data-lucide="receipt" class="w-3.5 h-3.5 text-slate-400"></i>
-                <span>POS Sales History</span>
-            </a>
-            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-100 flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Terminal Active
-            </span>
-        </div>
+<style>
+    .pos-wrap {
+        max-width: 1560px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        padding-bottom: 28px;
+    }
+    .pos-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    }
+    .pos-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .pos-brand-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 6px 16px rgba(5, 150, 105, 0.22);
+    }
+    .pos-title {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+    }
+    .pos-subtitle {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: #64748b;
+    }
+    .pos-history-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 14px;
+        border-radius: 11px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .pos-history-btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .pos-live-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border-radius: 9999px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #047857;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    .pos-live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 9999px;
+        background: #10b981;
+    }
+
+    /* Main Workspace Grid */
+    .pos-grid {
+        display: grid;
+        grid-template-columns: 7fr 5fr;
+        gap: 20px;
+        align-items: start;
+    }
+    @media (max-width: 1080px) {
+        .pos-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Search Bar */
+    .pos-search-box {
+        padding: 18px;
+        position: relative;
+    }
+    .pos-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #475569;
+        margin-bottom: 8px;
+    }
+    .pos-search-input {
+        width: 100%;
+        padding: 12px 40px 12px 40px;
+        border-radius: 12px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        font-size: 14px;
+        font-weight: 500;
+        color: #0f172a;
+        outline: none;
+        transition: border-color .15s, background .15s, box-shadow .15s;
+    }
+    .pos-search-input:focus {
+        border-color: #059669;
+        background: #ffffff;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+    }
+    .pos-dropdown {
+        position: absolute;
+        left: 18px;
+        right: 18px;
+        top: calc(100% - 6px);
+        z-index: 60;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
+        max-height: 320px;
+        overflow-y: auto;
+        display: none;
+    }
+    .pos-dropdown.is-open { display: block; }
+    .pos-drop-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        transition: background .12s;
+    }
+    .pos-drop-item:hover { background: #ecfdf5; }
+    .pos-drop-item:last-child { border-bottom: none; }
+
+    /* Quick Grid */
+    .pos-quick-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+    @media (max-width: 1320px) {
+        .pos-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+        .pos-quick-grid { grid-template-columns: 1fr; }
+    }
+    .pos-prod-tile {
+        padding: 13px;
+        border-radius: 13px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        transition: border-color .15s, transform .12s, box-shadow .15s;
+    }
+    .pos-prod-tile:hover {
+        border-color: #10b981;
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+    }
+    .pos-prod-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.3;
+        margin: 0;
+    }
+    .pos-prod-var {
+        font-size: 11px;
+        font-weight: 600;
+        color: #4f46e5;
+        margin-top: 2px;
+    }
+    .pos-prod-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 9px;
+        border-top: 1px solid #f1f5f9;
+    }
+    .pos-stock-pill {
+        padding: 2px 8px;
+        border-radius: 9999px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    /* Cart Panel */
+    .pos-cart-panel {
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .pos-cart-list {
+        max-height: 290px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-right: 2px;
+    }
+    .pos-cart-item {
+        padding: 11px 12px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .pos-qty-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .pos-qty-btn:hover { background: #eef2ff; border-color: #a5b4fc; }
+    .pos-input {
+        width: 100%;
+        padding: 8px 11px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        color: #0f172a;
+        outline: none;
+    }
+    .pos-input:focus {
+        border-color: #059669;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+    }
+
+    /* Summary Box */
+    .pos-summary-box {
+        padding: 14px;
+        border-radius: 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        font-size: 13px;
+    }
+    .pos-sum-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #475569;
+    }
+    .pos-grand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 10px;
+        border-top: 1px solid #cbd5e1;
+        font-size: 16px;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    /* Payment Method Cards */
+    .pos-pay-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .pos-pay-label {
+        position: relative;
+        cursor: pointer;
+    }
+    .pos-pay-radio {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .pos-pay-card {
+        padding: 10px 8px;
+        border-radius: 11px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: #475569;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        transition: all .15s;
+    }
+    .pos-pay-label.is-checked .pos-pay-card {
+        border-color: #059669;
+        background: #ecfdf5;
+        color: #047857;
+    }
+
+    .pos-submit-btn {
+        width: 100%;
+        padding: 14px 18px;
+        border-radius: 12px;
+        border: none;
+        background: #059669;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        box-shadow: 0 8px 20px rgba(5, 150, 105, 0.22);
+        transition: background .15s;
+    }
+    .pos-submit-btn:hover:not(:disabled) { background: #047857; }
+    .pos-submit-btn:disabled {
+        background: #cbd5e1;
+        box-shadow: none;
+        cursor: not-allowed;
+    }
+</style>
+
+<div class="pos-wrap">
+
+  <!-- Header -->
+  <div class="pos-header">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="pos-brand-badge">
+        <i data-lucide="calculator" style="width:22px;height:22px;"></i>
+      </div>
+      <div>
+        <h1 class="pos-title">Counter POS Terminal</h1>
+        <p class="pos-subtitle">Scan barcode or search catalog to process instant in-store sales</p>
+      </div>
     </div>
 
-    <!-- Main Workspace: Left Catalog, Right Cart -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 items-start">
-        <!-- Left: Product Scanner & Catalog (7 cols) -->
-        <div class="lg:col-span-7 space-y-4">
-            <!-- Search & Barcode Scan Input -->
-            <div class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs relative">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                    <i data-lucide="scan-barcode" class="w-4 h-4 text-emerald-600"></i>
-                    Scan Barcode or Search Catalog
-                </label>
-                <div class="relative">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                    <input type="text" id="posSearchInput" placeholder="Scan barcode with scanner or type product name / SKU..." autofocus autocomplete="off"
-                           class="w-full pl-10 pr-10 py-3 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition shadow-inner">
-                    <div id="searchSpinner" class="hidden absolute right-3.5 top-1/2 -translate-y-1/2">
-                        <i data-lucide="loader-2" class="w-4 h-4 text-emerald-600 animate-spin"></i>
-                    </div>
-                </div>
-
-                <!-- Instant Search Dropdown Results -->
-                <div id="searchResultsDropdown" class="hidden absolute left-4 right-4 top-full mt-2 bg-white rounded-2xl border border-slate-200 shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-100">
-                    <!-- Populated via JS -->
-                </div>
-            </div>
-
-            <!-- Quick In-Stock Catalog Grid -->
-            <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Quick Select (In-Stock Items)</h2>
-                    <span class="text-xs text-slate-400">Click to add to sale</span>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    <?php foreach ($quick_products as $qp): ?>
-                        <?php
-                        $price = (float)($qp['variant_price'] ?? ($qp['sale_price'] > 0 ? $qp['sale_price'] : $qp['base_price']));
-                        $item_payload = htmlspecialchars(json_encode([
-                            'id'           => (int)$qp['id'],
-                            'variant_id'   => !empty($qp['variant_id']) ? (int)$qp['variant_id'] : null,
-                            'name'         => $qp['name'],
-                            'variant_name' => $qp['variant_name'] ?? null,
-                            'sku'          => $qp['variant_sku'] ?: $qp['sku'],
-                            'price'        => $price,
-                            'stock'        => (int)$qp['stock'],
-                        ]), ENT_QUOTES, 'UTF-8');
-                        ?>
-                        <button type="button" onclick="addToCart(<?= $item_payload ?>)"
-                                class="p-3 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:shadow-md transition text-left flex flex-col justify-between group">
-                            <div>
-                                <p class="text-xs font-bold text-slate-900 line-clamp-2 group-hover:text-emerald-700 transition">
-                                    <?= e($qp['name']) ?>
-                                </p>
-                                <?php if (!empty($qp['variant_name'])): ?>
-                                    <span class="text-[10px] text-blue-600 font-semibold block truncate"><?= e($qp['variant_name']) ?></span>
-                                <?php endif; ?>
-                            </div>
-                            <div class="mt-3 flex items-center justify-between pt-2 border-t border-slate-100">
-                                <span class="font-black text-xs text-slate-900"><?= format_currency($price) ?></span>
-                                <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-slate-100 text-slate-600">
-                                    <?= (int)$qp['stock'] ?> left
-                                </span>
-                            </div>
-                        </button>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- Right: Current Sale Cart & Checkout Panel (5 cols) -->
-        <div class="lg:col-span-5">
-            <form method="POST" action="<?= url('/admin/pos.php') ?>" id="posForm" class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-4">
-                <?= csrf_field() ?>
-                <input type="hidden" name="cart_data" id="cartDataInput" value="[]">
-
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="shopping-basket" class="w-4 h-4 text-emerald-600"></i>
-                        <h2 class="text-sm font-bold text-slate-900">Current Sale Cart</h2>
-                    </div>
-                    <button type="button" onclick="clearCart()" class="text-xs text-rose-600 hover:text-rose-800 font-bold">
-                        Clear Cart
-                    </button>
-                </div>
-
-                <!-- Cart Items Container -->
-                <div id="cartItemsList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    <p id="emptyCartMessage" class="text-center py-10 text-xs text-slate-400">
-                        <i data-lucide="shopping-bag" class="w-8 h-8 mx-auto mb-1.5 opacity-30"></i>
-                        Cart is currently empty. Scan or select an item.
-                    </p>
-                </div>
-
-                <!-- Customer Details -->
-                <div class="pt-3 border-t border-slate-100 grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Customer Name</label>
-                        <input type="text" name="customer_name" value="Walk-in Customer"
-                               class="w-full px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Customer Phone</label>
-                        <input type="tel" name="customer_phone" placeholder="Mobile number"
-                               class="w-full px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                    </div>
-                </div>
-
-                <!-- Totals Breakdown -->
-                <div class="pt-3 border-t border-slate-100 space-y-2 text-xs">
-                    <div class="flex justify-between text-slate-500">
-                        <span>Items Subtotal:</span>
-                        <span id="posSubtotal" class="font-bold text-slate-800">₹0.00</span>
-                    </div>
-                    <div class="flex items-center justify-between text-slate-500">
-                        <span>Discount (₹):</span>
-                        <input type="number" name="discount_amount" id="posDiscount" min="0" step="0.01" value="0.00" oninput="renderCartSummary()"
-                               class="w-24 px-2 py-1 text-right rounded-lg border border-slate-200 text-xs font-bold text-emerald-600">
-                    </div>
-                    <div class="flex justify-between text-slate-500">
-                        <span>GST Tax (18% Incl.):</span>
-                        <span id="posTax" class="font-bold text-slate-800">₹0.00</span>
-                    </div>
-                    <div class="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
-                        <span>Grand Total:</span>
-                        <span id="posGrandTotal" class="text-emerald-600 text-lg">₹0.00</span>
-                    </div>
-                </div>
-
-                <!-- Payment Tender Controls -->
-                <div class="pt-3 border-t border-slate-100 space-y-3">
-                    <div class="grid grid-cols-3 gap-2">
-                        <label class="cursor-pointer">
-                            <input type="radio" name="payment_method" value="cash" checked class="peer sr-only">
-                            <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-xs font-bold peer-checked:text-emerald-700 transition">
-                                <i data-lucide="banknote" class="w-4 h-4 mx-auto mb-0.5"></i>
-                                Cash
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="payment_method" value="upi" class="peer sr-only">
-                            <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-xs font-bold peer-checked:text-emerald-700 transition">
-                                <i data-lucide="qr-code" class="w-4 h-4 mx-auto mb-0.5"></i>
-                                UPI / QR
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="payment_method" value="card" class="peer sr-only">
-                            <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-xs font-bold peer-checked:text-emerald-700 transition">
-                                <i data-lucide="credit-card" class="w-4 h-4 mx-auto mb-0.5"></i>
-                                Card
-                            </div>
-                        </label>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3 text-xs">
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1">Cash Received</label>
-                            <input type="number" name="amount_paid" id="posAmountPaid" min="0" step="0.01" placeholder="0.00" oninput="calculateChange()"
-                                   class="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                        </div>
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1">Change Return</label>
-                            <div id="posChangeDue" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">
-                                ₹0.00
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Submit Button -->
-                <button type="submit" id="posSubmitBtn" disabled
-                        class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
-                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                    <span>Complete Sale &amp; Print Receipt</span>
-                </button>
-            </form>
-        </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <a href="<?= url('/admin/invoices.php?type=pos') ?>" class="pos-history-btn">
+        <i data-lucide="receipt" style="width:14px;height:14px;color:#64748b;"></i>
+        POS Sales History
+      </a>
+      <span class="pos-live-pill">
+        <span class="pos-live-dot"></span>
+        Terminal Active
+      </span>
     </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="pos-grid">
+
+    <!-- Left: Scanner & Quick Catalog -->
+    <div style="display:flex;flex-direction:column;gap:18px;">
+
+      <!-- Search Card -->
+      <div class="pos-card pos-search-box">
+        <label class="pos-label" for="posSearchInput">
+          <i data-lucide="scan-barcode" style="width:14px;height:14px;color:#059669;"></i>
+          Scan Barcode or Search Catalog
+        </label>
+        <div style="position:relative;">
+          <i data-lucide="search" style="width:16px;height:16px;color:#94a3b8;position:absolute;left:13px;top:50%;transform:translateY(-50%);pointer-events:none;"></i>
+          <input type="text" id="posSearchInput" class="pos-search-input"
+                 placeholder="Scan barcode or type product name / SKU…" autofocus autocomplete="off">
+          <div id="searchSpinner" style="display:none;position:absolute;right:13px;top:50%;transform:translateY(-50%);">
+            <i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px;color:#059669;"></i>
+          </div>
+        </div>
+        <div id="searchResultsDropdown" class="pos-dropdown"></div>
+      </div>
+
+      <!-- Quick In-Stock Catalog -->
+      <div class="pos-card" style="padding:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;">
+            Quick Select (In-Stock Items)
+          </span>
+          <span style="font-size:12px;color:#94a3b8;">Click tile to add</span>
+        </div>
+
+        <div class="pos-quick-grid">
+          <?php foreach ($quick_products as $qp): ?>
+            <?php
+              $price = (float)($qp['variant_price'] ?? ($qp['sale_price'] > 0 ? $qp['sale_price'] : $qp['base_price']));
+              $item_payload = htmlspecialchars(json_encode([
+                  'id'           => (int)$qp['id'],
+                  'variant_id'   => !empty($qp['variant_id']) ? (int)$qp['variant_id'] : null,
+                  'name'         => $qp['name'],
+                  'variant_name' => $qp['variant_name'] ?? null,
+                  'sku'          => $qp['variant_sku'] ?: $qp['sku'],
+                  'price'        => $price,
+                  'stock'        => (int)$qp['stock'],
+              ]), ENT_QUOTES, 'UTF-8');
+            ?>
+            <button type="button" onclick="addToCart(<?= $item_payload ?>)" class="pos-prod-tile">
+              <div>
+                <p class="pos-prod-name"><?= e($qp['name']) ?></p>
+                <?php if (!empty($qp['variant_name'])): ?>
+                  <div class="pos-prod-var"><?= e($qp['variant_name']) ?></div>
+                <?php endif; ?>
+              </div>
+              <div class="pos-prod-foot">
+                <span style="font-size:13px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">
+                  <?= format_currency($price) ?>
+                </span>
+                <span class="pos-stock-pill"><?= (int)$qp['stock'] ?> left</span>
+              </div>
+            </button>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Cart & Checkout -->
+    <form method="POST" action="<?= url('/admin/pos.php') ?>" id="posForm" class="pos-card pos-cart-panel">
+      <?= csrf_field() ?>
+      <input type="hidden" name="cart_data" id="cartDataInput" value="[]">
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <i data-lucide="shopping-basket" style="width:17px;height:17px;color:#059669;"></i>
+          <h2 style="margin:0;font-size:15px;font-weight:800;color:#0f172a;">Current Sale Cart</h2>
+        </div>
+        <button type="button" onclick="clearCart()"
+                style="border:none;background:transparent;color:#e11d48;font-size:12px;font-weight:700;cursor:pointer;">
+          Clear Cart
+        </button>
+      </div>
+
+      <!-- Cart Items -->
+      <div id="cartItemsList" class="pos-cart-list">
+        <div id="emptyCartMessage" style="padding:36px 12px;text-align:center;color:#94a3b8;font-size:13px;">
+          <i data-lucide="shopping-bag" style="width:30px;height:30px;margin:0 auto 8px;display:block;opacity:.35;"></i>
+          Cart is empty. Scan a barcode or click an item.
+        </div>
+      </div>
+
+      <!-- Customer -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:12px;border-top:1px solid #f1f5f9;">
+        <div>
+          <label class="pos-label">Customer Name</label>
+          <input type="text" name="customer_name" value="Walk-in Customer" class="pos-input">
+        </div>
+        <div>
+          <label class="pos-label">Mobile Number</label>
+          <input type="tel" name="customer_phone" placeholder="Optional" class="pos-input">
+        </div>
+      </div>
+
+      <!-- Totals -->
+      <div class="pos-summary-box">
+        <div class="pos-sum-row">
+          <span>Items Subtotal</span>
+          <span id="posSubtotal" style="font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;">₹0.00</span>
+        </div>
+        <div class="pos-sum-row">
+          <span>Discount (₹)</span>
+          <input type="number" name="discount_amount" id="posDiscount" min="0" step="0.01" value="0.00"
+                 oninput="renderCartSummary()" class="pos-input"
+                 style="width:104px;padding:5px 8px;text-align:right;font-weight:700;color:#059669;">
+        </div>
+        <div class="pos-sum-row">
+          <span>GST Tax (18% Incl.)</span>
+          <span id="posTax" style="font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;">₹0.00</span>
+        </div>
+        <div class="pos-grand-row">
+          <span>Grand Total</span>
+          <span id="posGrandTotal" style="color:#059669;font-size:20px;font-variant-numeric:tabular-nums;">₹0.00</span>
+        </div>
+      </div>
+
+      <!-- Payment Method -->
+      <div class="pos-pay-grid">
+        <label class="pos-pay-label is-checked" data-pos-pay>
+          <input type="radio" name="payment_method" value="cash" checked class="pos-pay-radio">
+          <span class="pos-pay-card">
+            <i data-lucide="banknote" style="width:16px;height:16px;"></i>
+            Cash
+          </span>
+        </label>
+        <label class="pos-pay-label" data-pos-pay>
+          <input type="radio" name="payment_method" value="upi" class="pos-pay-radio">
+          <span class="pos-pay-card">
+            <i data-lucide="qr-code" style="width:16px;height:16px;"></i>
+            UPI / QR
+          </span>
+        </label>
+        <label class="pos-pay-label" data-pos-pay>
+          <input type="radio" name="payment_method" value="card" class="pos-pay-radio">
+          <span class="pos-pay-card">
+            <i data-lucide="credit-card" style="width:16px;height:16px;"></i>
+            Card
+          </span>
+        </label>
+      </div>
+
+      <!-- Cash Received & Change -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label class="pos-label">Cash Received</label>
+          <input type="number" name="amount_paid" id="posAmountPaid" min="0" step="0.01" placeholder="0.00"
+                 oninput="calculateChange()" class="pos-input" style="font-weight:700;">
+        </div>
+        <div>
+          <label class="pos-label">Change Return</label>
+          <div id="posChangeDue" style="padding:8px 11px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:800;font-size:14px;color:#0f172a;font-variant-numeric:tabular-nums;">
+            ₹0.00
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" id="posSubmitBtn" disabled class="pos-submit-btn">
+        <i data-lucide="check-circle-2" style="width:18px;height:18px;"></i>
+        Complete Sale &amp; Print Receipt
+      </button>
+    </form>
+
+  </div>
 </div>
 
 <script>
@@ -401,219 +771,218 @@ let cart = [];
 let searchTimer = null;
 
 const searchInput = document.getElementById('posSearchInput');
-const dropdown = document.getElementById('searchResultsDropdown');
-const spinner = document.getElementById('searchSpinner');
+const dropdown    = document.getElementById('searchResultsDropdown');
+const spinner     = document.getElementById('searchSpinner');
 
-// Search catalog or handle barcode scanner
-searchInput.addEventListener('input', function() {
-    clearTimeout(searchTimer);
-    const q = this.value.trim();
-    if (q.length < 1) {
-        dropdown.classList.add('hidden');
-        return;
-    }
-
-    spinner.classList.remove('hidden');
-    searchTimer = setTimeout(() => {
-        fetch(`<?= url('/admin/pos.php') ?>?action=search&q=${encodeURIComponent(q)}`)
-            .then(res => res.json())
-            .then(data => {
-                spinner.classList.add('hidden');
-                if (data.success && data.products.length > 0) {
-                    renderSearchResults(data.products);
-                } else {
-                    dropdown.innerHTML = `<div class="p-4 text-xs text-center text-slate-400">No matching products found.</div>`;
-                    dropdown.classList.remove('hidden');
-                }
-            })
-            .catch(() => spinner.classList.add('hidden'));
-    }, 250);
+document.querySelectorAll('[data-pos-pay]').forEach(function (lbl) {
+  var radio = lbl.querySelector('input[type="radio"]');
+  if (!radio) return;
+  radio.addEventListener('change', function () {
+    document.querySelectorAll('[data-pos-pay]').forEach(function (other) {
+      var r = other.querySelector('input[type="radio"]');
+      other.classList.toggle('is-checked', !!(r && r.checked));
+    });
+  });
 });
 
-// Barcode scanner Enter key
-searchInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        const q = this.value.trim();
-        if (!q) return;
+searchInput.addEventListener('input', function () {
+  clearTimeout(searchTimer);
+  const q = this.value.trim();
+  if (q.length < 1) {
+    dropdown.classList.remove('is-open');
+    return;
+  }
 
-        fetch(`<?= url('/admin/pos.php') ?>?action=search&q=${encodeURIComponent(q)}`)
-            .then(res => res.json())
-            .then(data => {
-                if (data.success && data.products.length === 1) {
-                    addToCart(data.products[0]);
-                    searchInput.value = '';
-                    dropdown.classList.add('hidden');
-                }
-            });
-    }
+  spinner.style.display = 'block';
+  searchTimer = setTimeout(() => {
+    fetch(`<?= url('/admin/pos.php') ?>?action=search&q=${encodeURIComponent(q)}`)
+      .then(res => res.json())
+      .then(data => {
+        spinner.style.display = 'none';
+        if (data.success && data.products.length > 0) {
+          renderSearchResults(data.products);
+        } else {
+          dropdown.innerHTML = `<div style="padding:16px;text-align:center;font-size:12px;color:#94a3b8;">No matching products found.</div>`;
+          dropdown.classList.add('is-open');
+        }
+      })
+      .catch(() => { spinner.style.display = 'none'; });
+  }, 220);
+});
+
+searchInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const q = this.value.trim();
+    if (!q) return;
+    fetch(`<?= url('/admin/pos.php') ?>?action=search&q=${encodeURIComponent(q)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.products.length === 1) {
+          addToCart(data.products[0]);
+          searchInput.value = '';
+          dropdown.classList.remove('is-open');
+        }
+      });
+  }
 });
 
 function renderSearchResults(products) {
-    dropdown.innerHTML = '';
-    products.forEach(p => {
-        const row = document.createElement('div');
-        row.className = 'p-3 hover:bg-slate-50 cursor-pointer flex items-center justify-between transition';
-        row.innerHTML = `
-            <div>
-                <p class="text-xs font-bold text-slate-900">${escapeHtml(p.name)} ${p.variant_name ? '(' + escapeHtml(p.variant_name) + ')' : ''}</p>
-                <p class="text-[10px] text-slate-400 font-mono">SKU: ${escapeHtml(p.sku)} &bull; ${p.stock} in stock</p>
-            </div>
-            <div class="text-right">
-                <p class="text-xs font-black text-emerald-700">₹${p.price.toFixed(2)}</p>
-                <span class="text-[10px] font-bold text-blue-600">+ Add</span>
-            </div>
-        `;
-        row.onclick = () => {
-            addToCart(p);
-            dropdown.classList.add('hidden');
-            searchInput.value = '';
-            searchInput.focus();
-        };
-        dropdown.appendChild(row);
-    });
-    dropdown.classList.remove('hidden');
+  dropdown.innerHTML = '';
+  products.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'pos-drop-item';
+    row.innerHTML = `
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#0f172a;">${escapeHtml(p.name)} ${p.variant_name ? '<span style="color:#4f46e5;">(' + escapeHtml(p.variant_name) + ')</span>' : ''}</div>
+        <div style="font-size:11px;color:#64748b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">SKU: ${escapeHtml(p.sku)} · ${p.stock} in stock</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:13px;font-weight:800;color:#059669;">₹${p.price.toFixed(2)}</div>
+        <div style="font-size:11px;font-weight:700;color:#4f46e5;">+ Add</div>
+      </div>
+    `;
+    row.onclick = () => {
+      addToCart(p);
+      dropdown.classList.remove('is-open');
+      searchInput.value = '';
+      searchInput.focus();
+    };
+    dropdown.appendChild(row);
+  });
+  dropdown.classList.add('is-open');
 }
 
 function addToCart(product) {
-    if (product.stock <= 0) {
-        alert('This product is currently out of stock.');
-        return;
+  if (product.stock <= 0) {
+    alert('This product is currently out of stock.');
+    return;
+  }
+  const key = `${product.id}-${product.variant_id || 0}`;
+  const existing = cart.find(i => `${i.id}-${i.variant_id || 0}` === key);
+  if (existing) {
+    if (existing.quantity >= product.stock) {
+      alert(`Cannot add more. Only ${product.stock} units available in stock.`);
+      return;
     }
-
-    const key = `${product.id}-${product.variant_id || 0}`;
-    const existing = cart.find(i => `${i.id}-${i.variant_id || 0}` === key);
-
-    if (existing) {
-        if (existing.quantity >= product.stock) {
-            alert(`Cannot add more. Only ${product.stock} units available in stock.`);
-            return;
-        }
-        existing.quantity += 1;
-    } else {
-        cart.push({
-            id: product.id,
-            variant_id: product.variant_id,
-            name: product.name,
-            variant_name: product.variant_name,
-            sku: product.sku,
-            price: product.price,
-            stock: product.stock,
-            quantity: 1
-        });
-    }
-
-    renderCart();
+    existing.quantity += 1;
+  } else {
+    cart.push({
+      id: product.id,
+      variant_id: product.variant_id,
+      name: product.name,
+      variant_name: product.variant_name,
+      sku: product.sku,
+      price: product.price,
+      stock: product.stock,
+      quantity: 1
+    });
+  }
+  renderCart();
 }
 
 function updateQty(key, delta) {
-    const item = cart.find(i => `${i.id}-${i.variant_id || 0}` === key);
-    if (!item) return;
-
-    const newQty = item.quantity + delta;
-    if (newQty <= 0) {
-        cart = cart.filter(i => `${i.id}-${i.variant_id || 0}` !== key);
-    } else if (newQty > item.stock) {
-        alert(`Only ${item.stock} units available in stock.`);
-    } else {
-        item.quantity = newQty;
-    }
-    renderCart();
+  const item = cart.find(i => `${i.id}-${i.variant_id || 0}` === key);
+  if (!item) return;
+  const newQty = item.quantity + delta;
+  if (newQty <= 0) {
+    cart = cart.filter(i => `${i.id}-${i.variant_id || 0}` !== key);
+  } else if (newQty > item.stock) {
+    alert(`Only ${item.stock} units available in stock.`);
+  } else {
+    item.quantity = newQty;
+  }
+  renderCart();
 }
 
 function removeFromCart(key) {
-    cart = cart.filter(i => `${i.id}-${i.variant_id || 0}` !== key);
-    renderCart();
+  cart = cart.filter(i => `${i.id}-${i.variant_id || 0}` !== key);
+  renderCart();
 }
 
 function clearCart() {
-    cart = [];
-    renderCart();
+  cart = [];
+  renderCart();
 }
 
 function renderCart() {
-    const list = document.getElementById('cartItemsList');
-    const emptyMsg = document.getElementById('emptyCartMessage');
-    const submitBtn = document.getElementById('posSubmitBtn');
+  const list = document.getElementById('cartItemsList');
+  const emptyMsg = document.getElementById('emptyCartMessage');
+  const submitBtn = document.getElementById('posSubmitBtn');
 
-    if (cart.length === 0) {
-        list.innerHTML = '';
-        list.appendChild(emptyMsg);
-        emptyMsg.classList.remove('hidden');
-        submitBtn.disabled = true;
-        renderCartSummary();
-        return;
-    }
-
-    emptyMsg.classList.add('hidden');
-    submitBtn.disabled = false;
+  if (cart.length === 0) {
     list.innerHTML = '';
-
-    cart.forEach(item => {
-        const key = `${item.id}-${item.variant_id || 0}`;
-        const row = document.createElement('div');
-        row.className = 'p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3 text-xs';
-        row.innerHTML = `
-            <div class="min-w-0 flex-1">
-                <p class="font-bold text-slate-900 truncate">${escapeHtml(item.name)}</p>
-                ${item.variant_name ? `<span class="text-[10px] text-blue-600 block">${escapeHtml(item.variant_name)}</span>` : ''}
-                <span class="text-[10px] text-slate-400 font-mono">₹${item.price.toFixed(2)} each</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="updateQty('${key}', -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold hover:bg-slate-100 flex items-center justify-center">-</button>
-                <span class="w-6 text-center font-bold text-slate-900">${item.quantity}</span>
-                <button type="button" onclick="updateQty('${key}', 1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold hover:bg-slate-100 flex items-center justify-center">+</button>
-            </div>
-            <div class="text-right shrink-0">
-                <p class="font-bold text-slate-900">₹${(item.quantity * item.price).toFixed(2)}</p>
-                <button type="button" onclick="removeFromCart('${key}')" class="text-[10px] text-rose-500 hover:text-rose-700">Remove</button>
-            </div>
-        `;
-        list.appendChild(row);
-    });
-
+    list.appendChild(emptyMsg);
+    emptyMsg.style.display = 'block';
+    submitBtn.disabled = true;
     renderCartSummary();
+    return;
+  }
+
+  emptyMsg.style.display = 'none';
+  submitBtn.disabled = false;
+  list.innerHTML = '';
+
+  cart.forEach(item => {
+    const key = `${item.id}-${item.variant_id || 0}`;
+    const row = document.createElement('div');
+    row.className = 'pos-cart-item';
+    row.innerHTML = `
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:13px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.name)}</div>
+        ${item.variant_name ? `<div style="font-size:11px;color:#4f46e5;font-weight:600;">${escapeHtml(item.variant_name)}</div>` : ''}
+        <div style="font-size:11px;color:#64748b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">₹${item.price.toFixed(2)} each</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" onclick="updateQty('${key}', -1)" class="pos-qty-btn">-</button>
+        <span style="min-width:22px;text-align:center;font-weight:800;font-size:13px;color:#0f172a;">${item.quantity}</span>
+        <button type="button" onclick="updateQty('${key}', 1)" class="pos-qty-btn">+</button>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:800;color:#0f172a;">₹${(item.quantity * item.price).toFixed(2)}</div>
+        <button type="button" onclick="removeFromCart('${key}')" style="border:none;background:transparent;color:#e11d48;font-size:11px;font-weight:700;cursor:pointer;padding:0;">Remove</button>
+      </div>
+    `;
+    list.appendChild(row);
+  });
+
+  renderCartSummary();
 }
 
 function renderCartSummary() {
-    let subtotal = 0;
-    cart.forEach(i => subtotal += (i.quantity * i.price));
+  let subtotal = 0;
+  cart.forEach(i => subtotal += (i.quantity * i.price));
+  const discount = parseFloat(document.getElementById('posDiscount').value) || 0;
+  const grandTotal = Math.max(0, subtotal - discount);
+  const tax = grandTotal * (18 / 118);
 
-    const discount = parseFloat(document.getElementById('posDiscount').value) || 0;
-    const grandTotal = Math.max(0, subtotal - discount);
-    const tax = grandTotal * (18 / 118);
-
-    const fmt = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    document.getElementById('posSubtotal').textContent = fmt(subtotal);
-    document.getElementById('posTax').textContent = fmt(tax);
-    document.getElementById('posGrandTotal').textContent = fmt(grandTotal);
-
-    document.getElementById('cartDataInput').value = JSON.stringify(cart);
-    calculateChange();
+  const fmt = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  document.getElementById('posSubtotal').textContent = fmt(subtotal);
+  document.getElementById('posTax').textContent = fmt(tax);
+  document.getElementById('posGrandTotal').textContent = fmt(grandTotal);
+  document.getElementById('cartDataInput').value = JSON.stringify(cart);
+  calculateChange();
 }
 
 function calculateChange() {
-    let subtotal = 0;
-    cart.forEach(i => subtotal += (i.quantity * i.price));
-    const discount = parseFloat(document.getElementById('posDiscount').value) || 0;
-    const grandTotal = Math.max(0, subtotal - discount);
-
-    const paid = parseFloat(document.getElementById('posAmountPaid').value) || 0;
-    const change = Math.max(0, paid - grandTotal);
-    document.getElementById('posChangeDue').textContent = '₹' + change.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let subtotal = 0;
+  cart.forEach(i => subtotal += (i.quantity * i.price));
+  const discount = parseFloat(document.getElementById('posDiscount').value) || 0;
+  const grandTotal = Math.max(0, subtotal - discount);
+  const paid = parseFloat(document.getElementById('posAmountPaid').value) || 0;
+  const change = Math.max(0, paid - grandTotal);
+  document.getElementById('posChangeDue').textContent = '₹' + change.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Close dropdown on click outside
-document.addEventListener('click', function(e) {
-    if (!dropdown.contains(e.target) && e.target !== searchInput) {
-        dropdown.classList.add('hidden');
-    }
+document.addEventListener('click', function (e) {
+  if (!dropdown.contains(e.target) && e.target !== searchInput) {
+    dropdown.classList.remove('is-open');
+  }
 });
 </script>
 
 <?php require_once __DIR__ . '/../includes/admin-footer.php'; ?>
-

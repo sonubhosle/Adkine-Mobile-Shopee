@@ -1,5 +1,8 @@
 <?php
-/** @var PDO $pdo */
+/**
+ * MobileShopFlat — Admin Categories Management
+ */
+
 $pageTitle = 'Categories';
 require_once __DIR__ . '/../includes/admin-header.php';
 
@@ -98,37 +101,795 @@ $where = $search === '' ? '' : 'WHERE c.name LIKE ? OR c.slug LIKE ? OR c.descri
 $params = $search === '' ? [] : ["%{$search}%", "%{$search}%", "%{$search}%"];
 $total = (int) (db_fetch_value("SELECT COUNT(*) FROM categories c {$where}", $params) ?? 0);
 $pages = max(1, (int) ceil($total / $limit));
-$categories = db_fetch_all("SELECT c.*, COUNT(p.id) AS product_count FROM categories c LEFT JOIN products p ON p.category_id = c.id {$where} GROUP BY c.id ORDER BY c.name ASC LIMIT {$limit} OFFSET {$offset}", $params);
+$categories = db_fetch_all(
+    "SELECT c.*, COUNT(p.id) AS product_count
+     FROM categories c
+     LEFT JOIN products p ON p.category_id = c.id
+     {$where}
+     GROUP BY c.id
+     ORDER BY c.name ASC
+     LIMIT {$limit} OFFSET {$offset}",
+    $params
+);
+
+// Summary KPIs
+$kpi_total    = (int)(db_fetch_value("SELECT COUNT(*) FROM categories") ?? 0);
+$kpi_active   = (int)(db_fetch_value("SELECT COUNT(*) FROM categories WHERE is_active = 1") ?? 0);
+$kpi_inactive = max(0, $kpi_total - $kpi_active);
+$kpi_products = (int)(db_fetch_value("SELECT COUNT(*) FROM products WHERE category_id IS NOT NULL") ?? 0);
 ?>
 
-<div class="mx-auto max-w-7xl space-y-6">
-    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div><p class="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-indigo-700">Catalog setup</p><h1 class="text-2xl font-bold tracking-tight text-slate-950">Categories</h1><p class="mt-1 text-sm text-slate-500">Organize products, descriptions, and category images.</p></div>
-        <span class="inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-xs"><i data-lucide="layers-3" class="h-3.5 w-3.5 text-indigo-600"></i><?= number_format($total) ?> categories</span>
-    </header>
+<style>
+    .cat-wrap {
+        max-width: 1380px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        padding-bottom: 28px;
+    }
+    .cat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+        overflow: hidden;
+    }
+    .cat-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+    }
+    .cat-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #4f46e5;
+        margin-bottom: 4px;
+    }
+    .cat-title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    .cat-subtitle {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #64748b;
+    }
+    .cat-count-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: 9999px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #475569;
+    }
 
-    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div class="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6"><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700"><i data-lucide="folder-plus" class="h-4 w-4"></i></span><div><h2 class="text-sm font-bold text-slate-900">Add Category</h2><p class="mt-0.5 text-xs text-slate-500">Create a catalog grouping with an optional image.</p></div></div>
-        <form method="POST" action="<?= url('/admin/categories.php') ?>" enctype="multipart/form-data" class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6 xl:grid-cols-5">
-            <?= csrf_field() ?><input type="hidden" name="action" value="store">
-            <label class="block text-sm font-semibold text-slate-700">Name <span class="text-rose-500">*</span><input name="name" required maxlength="150" placeholder="e.g. Smartphones" class="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"></label>
-            <label class="block text-sm font-semibold text-slate-700">Slug <span class="text-xs font-normal text-slate-500">(optional)</span><input name="slug" maxlength="150" placeholder="Auto-generated if blank" class="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"></label>
-            <label class="block text-sm font-semibold text-slate-700">Description<input name="description" maxlength="1000" placeholder="Optional details" class="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"></label>
-            <label class="block text-sm font-semibold text-slate-700">Image <span class="text-xs font-normal text-slate-500">(max 5 MB)</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" class="mt-1.5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700"></label>
-            <div class="flex items-end gap-3"><label class="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"><input type="checkbox" name="is_active" value="1" checked class="h-4 w-4 rounded text-indigo-600"><span>Active</span></label><button type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700"><i data-lucide="plus" class="h-4 w-4"></i>Add</button></div>
-        </form>
-    </section>
+    /* KPIs */
+    .cat-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @media (max-width: 1024px) {
+        .cat-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+        .cat-kpi-grid { grid-template-columns: 1fr; }
+    }
+    .cat-kpi {
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .cat-kpi-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        border-color: #0f172a;
+        color: #ffffff;
+    }
+    .cat-kpi-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .cat-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        margin-bottom: 3px;
+    }
+    .cat-kpi-hero .cat-kpi-label { color: #94a3b8; }
+    .cat-kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+    }
+    .cat-kpi-hero .cat-kpi-value { color: #ffffff; }
 
-    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div class="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 class="text-sm font-bold text-slate-900">Category List</h2><p class="mt-0.5 text-xs text-slate-500">Update category details, images, and availability.</p></div><form method="GET" action="<?= url('/admin/categories.php') ?>" class="flex w-full gap-2 sm:w-auto"><div class="relative min-w-0 flex-1 sm:w-72"><i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i><input name="search" value="<?= e($search) ?>" placeholder="Search categories..." class="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"></div><button type="submit" class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Search</button></form></div>
-        <div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-left text-sm"><thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3.5">Category</th><th class="px-5 py-3.5">Image</th><th class="px-5 py-3.5 text-right">Products</th><th class="px-5 py-3.5">Status</th><th class="px-5 py-3.5 text-right">Manage</th></tr></thead><tbody class="divide-y divide-slate-100">
+    /* Form */
+    .cat-card-head {
+        padding: 15px 20px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .cat-card-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0;
+    }
+    .cat-form-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        padding: 20px;
+    }
+    @media (max-width: 1024px) {
+        .cat-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+        .cat-form-grid { grid-template-columns: 1fr; }
+    }
+    .cat-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #475569;
+        margin-bottom: 6px;
+    }
+    .cat-input {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 11px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        color: #0f172a;
+        outline: none;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .cat-input:focus {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .cat-upload-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .cat-preview-box {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+    .cat-upload-btn {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 12px;
+        border-radius: 11px;
+        border: 1px dashed #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .cat-upload-btn:hover { border-color: #4f46e5; background: #eef2ff; }
+    .cat-form-foot {
+        padding: 14px 20px;
+        border-top: 1px solid #f1f5f9;
+        background: #fafafa;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .cat-switch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        color: #334155;
+        cursor: pointer;
+    }
+
+    /* Buttons */
+    .cat-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 18px;
+        border-radius: 11px;
+        border: none;
+        background: #4f46e5;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+    }
+    .cat-btn-primary:hover { background: #4338ca; }
+    .cat-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 13px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .cat-btn-secondary:hover { background: #f8fafc; }
+    .cat-btn-sm {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .cat-btn-sm.is-indigo { color: #4338ca; border-color: #c7d2fe; background: #eef2ff; }
+    .cat-btn-sm.is-indigo:hover { background: #e0e7ff; }
+    .cat-btn-sm.is-amber { color: #b45309; border-color: #fde68a; background: #fffbeb; }
+    .cat-btn-sm.is-amber:hover { background: #fef3c7; }
+    .cat-btn-sm.is-rose { color: #be123c; border-color: #fecdd3; background: #fff1f2; }
+    .cat-btn-sm.is-rose:hover { background: #ffe4e6; }
+
+    /* Table */
+    .cat-table-wrap { overflow-x: auto; }
+    .cat-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .cat-table th {
+        background: #f8fafc;
+        padding: 11px 16px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+    .cat-table td {
+        padding: 13px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        color: #334155;
+        vertical-align: middle;
+    }
+    .cat-table tbody tr:hover { background: #f8fafc; }
+    .cat-table tbody tr:last-child td { border-bottom: none; }
+
+    .cat-img-cell {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+    .cat-slug-pill {
+        display: inline-flex;
+        padding: 3px 9px;
+        border-radius: 7px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        color: #475569;
+    }
+    .cat-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        border: 1px solid;
+        font-size: 11px;
+        font-weight: 700;
+    }
+    .cat-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+    }
+    .cat-pagination {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 20px;
+        border-top: 1px solid #f1f5f9;
+        background: #fafafa;
+    }
+    .cat-page-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 9px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .cat-page-btn.is-active {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #ffffff;
+    }
+
+    /* Modal */
+    .cat-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: rgba(15, 23, 42, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+    .cat-modal-backdrop.is-open { display: flex; }
+    .cat-modal {
+        background: #ffffff;
+        border-radius: 20px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 25px 50px rgba(15, 23, 42, 0.22);
+        width: 100%;
+        max-width: 540px;
+        overflow: hidden;
+    }
+    .cat-hidden { display: none !important; }
+</style>
+
+<div class="cat-wrap">
+
+  <!-- Header -->
+  <div class="cat-header">
+    <div>
+      <div class="cat-eyebrow">
+        <i data-lucide="layers-3" style="width:14px;height:14px;"></i>
+        Catalog Setup
+      </div>
+      <h1 class="cat-title">Categories Management</h1>
+      <p class="cat-subtitle">Organize product groupings, descriptions, URL slugs, and category imagery.</p>
+    </div>
+    <span class="cat-count-pill">
+      <i data-lucide="folder" style="width:14px;height:14px;color:#4f46e5;"></i>
+      <?= number_format($total) ?> matching categories
+    </span>
+  </div>
+
+  <!-- Summary KPIs -->
+  <div class="cat-kpi-grid">
+    <div class="cat-card cat-kpi cat-kpi-hero">
+      <span class="cat-kpi-icon" style="background:rgba(99,102,241,0.22);color:#a5b4fc;">
+        <i data-lucide="layers-3" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="cat-kpi-label">Total Categories</div>
+        <div class="cat-kpi-value"><?= number_format($kpi_total) ?></div>
+      </div>
+    </div>
+    <div class="cat-card cat-kpi">
+      <span class="cat-kpi-icon" style="background:#ecfdf5;color:#059669;">
+        <i data-lucide="check-circle-2" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="cat-kpi-label">Active Categories</div>
+        <div class="cat-kpi-value"><?= number_format($kpi_active) ?></div>
+      </div>
+    </div>
+    <div class="cat-card cat-kpi">
+      <span class="cat-kpi-icon" style="background:#f8fafc;color:#64748b;">
+        <i data-lucide="eye-off" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="cat-kpi-label">Inactive Categories</div>
+        <div class="cat-kpi-value"><?= number_format($kpi_inactive) ?></div>
+      </div>
+    </div>
+    <div class="cat-card cat-kpi">
+      <span class="cat-kpi-icon" style="background:#eef2ff;color:#4f46e5;">
+        <i data-lucide="package" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="cat-kpi-label">Linked Products</div>
+        <div class="cat-kpi-value"><?= number_format($kpi_products) ?></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Category Form -->
+  <div class="cat-card">
+    <div class="cat-card-head">
+      <h2 class="cat-card-title">
+        <i data-lucide="folder-plus" style="width:16px;height:16px;color:#4f46e5;"></i>
+        Add New Category
+      </h2>
+      <span style="font-size:12px;color:#64748b;">JPG, PNG, WebP or GIF up to 5 MB</span>
+    </div>
+
+    <form method="POST" action="<?= url('/admin/categories.php') ?>" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="store">
+
+      <div class="cat-form-grid">
+        <div>
+          <label class="cat-label">Category Name <span style="color:#e11d48;">*</span></label>
+          <input name="name" required maxlength="150" placeholder="e.g. Smartphones"
+                 oninput="catAutoSlug(this.value, 'add_cat_slug')" class="cat-input">
+        </div>
+        <div>
+          <label class="cat-label">URL Slug <span style="font-weight:500;text-transform:none;color:#94a3b8;">(optional)</span></label>
+          <input name="slug" id="add_cat_slug" maxlength="150" placeholder="auto-generated"
+                 class="cat-input" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
+        </div>
+        <div>
+          <label class="cat-label">Description</label>
+          <input name="description" maxlength="1000" placeholder="Short category summary…" class="cat-input">
+        </div>
+        <div>
+          <label class="cat-label">Category Image</label>
+          <div class="cat-upload-row">
+            <div class="cat-preview-box">
+              <i data-lucide="image" id="add_cat_placeholder" style="width:18px;height:18px;color:#94a3b8;"></i>
+              <img id="add_cat_preview" src="" alt="Preview" class="cat-hidden" style="width:100%;height:100%;object-fit:cover;">
+            </div>
+            <label class="cat-upload-btn">
+              <i data-lucide="upload" style="width:14px;height:14px;color:#4f46e5;"></i>
+              <span id="add_cat_label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Choose Image</span>
+              <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"
+                     onchange="previewCatImage(this, 'add_cat_preview', 'add_cat_placeholder', 'add_cat_label')"
+                     style="display:none;">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="cat-form-foot">
+        <label class="cat-switch-wrap">
+          <input type="checkbox" name="is_active" value="1" checked style="width:15px;height:15px;accent-color:#4f46e5;">
+          <span>Active in Storefront</span>
+        </label>
+        <button type="submit" class="cat-btn-primary">
+          <i data-lucide="plus" style="width:15px;height:15px;"></i>
+          Add Category
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Category List -->
+  <div class="cat-card">
+    <div class="cat-card-head">
+      <div>
+        <h2 class="cat-card-title">
+          <i data-lucide="list" style="width:16px;height:16px;color:#4f46e5;"></i>
+          Category Catalog
+        </h2>
+        <p style="margin:2px 0 0;font-size:12px;color:#64748b;">Update category details, imagery, and availability</p>
+      </div>
+      <form method="GET" action="<?= url('/admin/categories.php') ?>" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div style="position:relative;min-width:230px;">
+          <i data-lucide="search" style="width:15px;height:15px;color:#94a3b8;position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none;"></i>
+          <input name="search" value="<?= e($search) ?>" placeholder="Search categories…" class="cat-input" style="padding-left:34px;">
+        </div>
+        <button type="submit" class="cat-btn-primary" style="padding:9px 14px;">Search</button>
+        <?php if ($search !== ''): ?>
+          <a href="<?= url('/admin/categories.php') ?>" class="cat-btn-secondary">Clear</a>
+        <?php endif; ?>
+      </form>
+    </div>
+
+    <div class="cat-table-wrap">
+      <table class="cat-table">
+        <thead>
+          <tr>
+            <th>Category &amp; Image</th>
+            <th>Slug</th>
+            <th style="text-align:right;">Products</th>
+            <th>Status</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (empty($categories)): ?>
+            <tr>
+              <td colspan="5" style="padding:44px 16px;text-align:center;color:#94a3b8;">
+                No categories found.
+              </td>
+            </tr>
+          <?php else: ?>
             <?php foreach ($categories as $category): ?>
-                <tr class="transition hover:bg-slate-50/70"><td class="min-w-[25rem] px-5 py-3.5"><form method="POST" action="<?= url('/admin/categories.php') ?>" enctype="multipart/form-data" class="grid gap-2"><?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<?= (int) $category['id'] ?>"><input name="name" required maxlength="150" value="<?= e($category['name']) ?>" class="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"><input name="slug" required maxlength="150" value="<?= e($category['slug']) ?>" class="rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"><input name="description" maxlength="1000" value="<?= e($category['description'] ?? '') ?>" placeholder="Description" class="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" class="text-xs text-slate-600"><label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" name="is_active" value="1" <?= $category['is_active'] ? 'checked' : '' ?> class="h-4 w-4 rounded text-indigo-600">Active</label><button type="submit" class="inline-flex w-fit items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"><i data-lucide="check" class="h-3.5 w-3.5"></i>Save</button></form></td><td class="px-5 py-3.5"><?php if (!empty($category['image']) && is_file(__DIR__ . '/../uploads/categories/' . basename($category['image']))): ?><img src="<?= url('/uploads/categories/' . rawurlencode($category['image'])) ?>" alt="<?= e($category['name']) ?>" class="h-12 w-12 rounded-lg border border-slate-200 object-cover"><?php else: ?><span class="text-xs text-slate-400">No image</span><?php endif; ?></td><td class="px-5 py-3.5 text-right"><span class="inline-flex min-w-8 justify-center rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700"><?= (int) $category['product_count'] ?></span></td><td class="whitespace-nowrap px-5 py-3.5"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold <?= $category['is_active'] ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500' ?>"><span class="h-1.5 w-1.5 rounded-full <?= $category['is_active'] ? 'bg-emerald-500' : 'bg-slate-400' ?>"></span><?= $category['is_active'] ? 'Active' : 'Inactive' ?></span></td><td class="px-5 py-3.5 text-right"><div class="inline-flex items-center justify-end gap-2"><?php if ($category['is_active']): ?><form method="POST" action="<?= url('/admin/categories.php') ?>" onsubmit="return confirm('Deactivate this category?')"><?= csrf_field() ?><input type="hidden" name="action" value="deactivate"><input type="hidden" name="id" value="<?= (int) $category['id'] ?>"><button type="submit" class="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50"><i data-lucide="ban" class="h-3.5 w-3.5"></i>Deactivate</button></form><?php endif; ?><form method="POST" action="<?= url('/admin/categories.php') ?>" onsubmit="return confirm('Permanently delete category <?= e(addslashes($category['name'])) ?>?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int) $category['id'] ?>"><button type="submit" class="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete</button></form></div></td></tr>
+              <?php
+                $imgFile = !empty($category['image']) ? basename($category['image']) : '';
+                $hasImg  = $imgFile && is_file(__DIR__ . '/../uploads/categories/' . $imgFile);
+                $imgUrl  = $hasImg ? url('/uploads/categories/' . rawurlencode($imgFile)) : '';
+              ?>
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <div class="cat-img-cell">
+                      <?php if ($hasImg): ?>
+                        <img src="<?= e($imgUrl) ?>" alt="<?= e($category['name']) ?>" style="width:100%;height:100%;object-fit:cover;">
+                      <?php else: ?>
+                        <i data-lucide="folder" style="width:18px;height:18px;color:#94a3b8;"></i>
+                      <?php endif; ?>
+                    </div>
+                    <div style="min-width:0;">
+                      <div style="font-weight:800;color:#0f172a;"><?= e($category['name']) ?></div>
+                      <?php if (!empty($category['description'])): ?>
+                        <div style="font-size:12px;color:#64748b;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                          <?= e($category['description']) ?>
+                        </div>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="cat-slug-pill"><?= e($category['slug']) ?></span></td>
+                <td style="text-align:right;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">
+                  <?= (int)$category['product_count'] ?>
+                </td>
+                <td>
+                  <?php if ($category['is_active']): ?>
+                    <span class="cat-status-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">
+                      <span class="cat-dot" style="background:#10b981;"></span> Active
+                    </span>
+                  <?php else: ?>
+                    <span class="cat-status-pill" style="background:#f8fafc;color:#64748b;border-color:#e2e8f0;">
+                      <span class="cat-dot" style="background:#94a3b8;"></span> Inactive
+                    </span>
+                  <?php endif; ?>
+                </td>
+                <td style="text-align:right;">
+                  <div style="display:inline-flex;align-items:center;gap:6px;">
+                    <button type="button"
+                            onclick='openEditCatModal(<?= json_encode($category, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, <?= json_encode($imgUrl) ?>)'
+                            class="cat-btn-sm is-indigo">
+                      <i data-lucide="pencil" style="width:12px;height:12px;"></i> Edit
+                    </button>
+
+                    <?php if ($category['is_active']): ?>
+                      <form method="POST" action="<?= url('/admin/categories.php') ?>" style="display:inline-block;"
+                            onsubmit="return confirm('Deactivate this category?')">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="deactivate">
+                        <input type="hidden" name="id" value="<?= (int)$category['id'] ?>">
+                        <button type="submit" class="cat-btn-sm is-amber">
+                          <i data-lucide="ban" style="width:12px;height:12px;"></i> Deactivate
+                        </button>
+                      </form>
+                    <?php endif; ?>
+
+                    <form method="POST" action="<?= url('/admin/categories.php') ?>" style="display:inline-block;"
+                          onsubmit="return confirm('Permanently delete category <?= e(addslashes($category['name'])) ?>?')">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="action" value="delete">
+                      <input type="hidden" name="id" value="<?= (int)$category['id'] ?>">
+                      <button type="submit" class="cat-btn-sm is-rose">
+                        <i data-lucide="trash-2" style="width:12px;height:12px;"></i> Delete
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
             <?php endforeach; ?>
-            <?php if (!$categories): ?><tr><td colspan="5" class="px-5 py-12 text-center text-sm text-slate-400">No categories found.</td></tr><?php endif; ?>
-        </tbody></table></div>
-        <div class="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6"><p>Showing <?= count($categories) ?> of <?= $total ?> categories</p><p>Page <?= $page ?> of <?= $pages ?></p></div>
-    </section>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cat-pagination">
+      <span style="font-size:12px;font-weight:600;color:#64748b;">
+        Showing <?= count($categories) ?> of <?= number_format($total) ?> categories · Page <?= $page ?> of <?= $pages ?>
+      </span>
+      <?php if ($pages > 1): ?>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <?php for ($p = 1; $p <= $pages; $p++): ?>
+            <a href="<?= url('/admin/categories.php?page=' . $p . ($search ? '&search=' . urlencode($search) : '')) ?>"
+               class="cat-page-btn <?= $p === $page ? 'is-active' : '' ?>">
+              <?= $p ?>
+            </a>
+          <?php endfor; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+  </div>
+
 </div>
 
-<?php require __DIR__ . '/../includes/admin-footer.php'; ?>
+<!-- Edit Category Modal -->
+<div id="editCatModal" class="cat-modal-backdrop" onclick="if(event.target === this) closeEditCatModal()">
+  <div class="cat-modal">
+    <div class="cat-card-head">
+      <h3 class="cat-card-title">
+        <i data-lucide="pencil" style="width:16px;height:16px;color:#4f46e5;"></i>
+        Edit Category
+      </h3>
+      <button type="button" onclick="closeEditCatModal()" class="cat-btn-sm">
+        <i data-lucide="x" style="width:14px;height:14px;"></i>
+      </button>
+    </div>
+
+    <form method="POST" action="<?= url('/admin/categories.php') ?>" enctype="multipart/form-data" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="id" id="edit_cat_id">
+
+      <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;gap:14px;">
+        <div class="cat-preview-box" style="width:56px;height:56px;background:#ffffff;">
+          <img id="edit_cat_preview" src="" alt="Category Image" class="cat-hidden" style="width:100%;height:100%;object-fit:cover;">
+          <i data-lucide="image" id="edit_cat_placeholder" style="width:22px;height:22px;color:#cbd5e1;"></i>
+        </div>
+        <label class="cat-upload-btn" style="flex:none;">
+          <i data-lucide="upload" style="width:14px;height:14px;color:#4f46e5;"></i>
+          <span id="edit_cat_label">Change Image</span>
+          <input type="file" name="image" id="edit_cat_input" accept="image/jpeg,image/png,image/webp,image/gif"
+                 onchange="previewCatImage(this, 'edit_cat_preview', 'edit_cat_placeholder', 'edit_cat_label')"
+                 style="display:none;">
+        </label>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label class="cat-label">Category Name *</label>
+          <input type="text" name="name" id="edit_cat_name" required maxlength="150" class="cat-input">
+        </div>
+        <div>
+          <label class="cat-label">URL Slug *</label>
+          <input type="text" name="slug" id="edit_cat_slug" required maxlength="150" class="cat-input" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
+        </div>
+      </div>
+
+      <div>
+        <label class="cat-label">Description</label>
+        <input type="text" name="description" id="edit_cat_desc" maxlength="1000" placeholder="Optional details" class="cat-input">
+      </div>
+
+      <label class="cat-switch-wrap" style="width:fit-content;">
+        <input type="checkbox" name="is_active" id="edit_cat_active" value="1" style="width:15px;height:15px;accent-color:#4f46e5;">
+        <span>Active in Storefront</span>
+      </label>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:12px;border-top:1px solid #f1f5f9;">
+        <button type="button" onclick="closeEditCatModal()" class="cat-btn-secondary">Cancel</button>
+        <button type="submit" class="cat-btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function catAutoSlug(text, targetId) {
+    var el = document.getElementById(targetId);
+    if (!el) return;
+    el.value = text.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/[\s-]+/g, '-');
+}
+
+function previewCatImage(input, imgId, placeholderId, labelId) {
+    if (input.files && input.files[0]) {
+        var file = input.files[0];
+        var reader = new FileReader();
+        reader.onload = function(e) {
+            var img = document.getElementById(imgId);
+            var ph = document.getElementById(placeholderId);
+            var lbl = document.getElementById(labelId);
+            if (img) { img.src = e.target.result; img.classList.remove('cat-hidden'); }
+            if (ph) { ph.classList.add('cat-hidden'); }
+            if (lbl) { lbl.textContent = file.name; }
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+function openEditCatModal(cat, imgUrl) {
+    document.getElementById('edit_cat_id').value = cat.id;
+    document.getElementById('edit_cat_name').value = cat.name || '';
+    document.getElementById('edit_cat_slug').value = cat.slug || '';
+    document.getElementById('edit_cat_desc').value = cat.description || '';
+    document.getElementById('edit_cat_active').checked = parseInt(cat.is_active, 10) === 1;
+
+    var fileInput = document.getElementById('edit_cat_input');
+    if (fileInput) fileInput.value = '';
+    var fileLabel = document.getElementById('edit_cat_label');
+    if (fileLabel) fileLabel.textContent = 'Change Image';
+
+    var img = document.getElementById('edit_cat_preview');
+    var ph  = document.getElementById('edit_cat_placeholder');
+    if (imgUrl && imgUrl.trim() !== '') {
+        img.src = imgUrl;
+        img.classList.remove('cat-hidden');
+        ph.classList.add('cat-hidden');
+    } else {
+        img.src = '';
+        img.classList.add('cat-hidden');
+        ph.classList.remove('cat-hidden');
+    }
+
+    document.getElementById('editCatModal').classList.add('is-open');
+    if (window.lucide) lucide.createIcons();
+}
+
+function closeEditCatModal() {
+    document.getElementById('editCatModal').classList.remove('is-open');
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeEditCatModal();
+});
+</script>
+
+<?php require_once __DIR__ . '/../includes/admin-footer.php'; ?>

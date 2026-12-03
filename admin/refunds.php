@@ -1,4 +1,9 @@
 <?php
+/**
+ * MobileShopFlat — Admin Refunds Management
+ */
+
+$pageTitle = 'Refunds Management';
 require_once __DIR__ . '/../includes/admin-header.php';
 
 // ── Handle Refund Processing ──────────────────────────────────────────────────
@@ -76,127 +81,405 @@ $refunds = db_fetch_all(
 );
 
 $total_refunded = (float)db_fetch_value("SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE status = 'processed'");
+$eligible_pool  = 0.0;
+foreach ($eligible_orders as $eo) {
+    $eligible_pool += max(0.0, (float)$eo['total_amount'] - (float)$eo['already_refunded']);
+}
 
-$pageTitle = 'Refunds Management';
+function refStatusBadge(string $status): string {
+    $map = [
+        'processed' => ['bg' => '#ecfdf5', 'text' => '#047857', 'border' => '#a7f3d0', 'dot' => '#10b981'],
+        'pending'   => ['bg' => '#fffbeb', 'text' => '#b45309', 'border' => '#fde68a', 'dot' => '#f59e0b'],
+        'failed'    => ['bg' => '#fff1f2', 'text' => '#be123c', 'border' => '#fecdd3', 'dot' => '#f43f5e'],
+    ];
+    $s = $map[$status] ?? ['bg' => '#f8fafc', 'text' => '#475569', 'border' => '#e2e8f0', 'dot' => '#64748b'];
+    return '<span class="ref-badge" style="background:' . $s['bg'] . ';color:' . $s['text'] . ';border-color:' . $s['border'] . ';">'
+         . '<span class="ref-dot" style="background:' . $s['dot'] . ';"></span>'
+         . htmlspecialchars(ucfirst($status), ENT_QUOTES) . '</span>';
+}
 ?>
 
-<div class="space-y-6 max-w-7xl mx-auto">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-600 mb-1">
-                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                Returns &amp; Settlements
-            </div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Refunds Management</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Process order returns, manage refund balances, and review gateway settlements.</p>
-        </div>
-        <div class="p-3 rounded-2xl bg-white border border-slate-200 flex items-center gap-3">
-            <span class="text-xs font-bold text-slate-400 uppercase">Total Refunded:</span>
-            <span class="text-base font-black text-rose-600"><?= format_currency($total_refunded) ?></span>
-        </div>
-    </div>
+<style>
+    .ref-wrap {
+        max-width: 1380px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        padding-bottom: 28px;
+    }
+    .ref-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+        overflow: hidden;
+    }
+    .ref-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+    }
+    .ref-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #e11d48;
+        margin-bottom: 4px;
+    }
+    .ref-title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    .ref-subtitle {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #64748b;
+    }
+    .ref-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @media (max-width: 768px) {
+        .ref-kpi-grid { grid-template-columns: 1fr; }
+    }
+    .ref-kpi {
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .ref-kpi-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        border-color: #0f172a;
+        color: #ffffff;
+    }
+    .ref-kpi-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .ref-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        margin-bottom: 3px;
+    }
+    .ref-kpi-hero .ref-kpi-label { color: #94a3b8; }
+    .ref-kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+    }
+    .ref-kpi-hero .ref-kpi-value { color: #ffffff; }
 
-    <!-- Eligible Orders for Refund -->
-    <div class="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600"></i>
-                <h2 class="text-sm font-bold text-slate-900">Orders Eligible for Refund</h2>
-            </div>
-            <span class="text-xs text-slate-400"><?= count($eligible_orders) ?> refundable orders</span>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <tr>
-                        <th class="px-5 py-3">Order Number</th>
-                        <th class="px-5 py-3">Customer</th>
-                        <th class="px-5 py-3">Order Date</th>
-                        <th class="px-5 py-3 text-right">Order Total</th>
-                        <th class="px-5 py-3 text-right">Available Refund</th>
-                        <th class="px-5 py-3 text-right">Process Refund</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    <?php if (empty($eligible_orders)): ?>
-                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No refundable orders found.</td></tr>
-                    <?php else: ?>
-                        <?php foreach ($eligible_orders as $eo): ?>
-                            <?php $avail = (float)$eo['total_amount'] - (float)$eo['already_refunded']; ?>
-                            <tr>
-                                <td class="px-5 py-3.5 font-bold text-blue-600">
-                                    <a href="<?= url('/admin/order-detail.php?id=' . (int)$eo['id']) ?>" class="hover:underline">
-                                        <?= e($eo['order_number']) ?>
-                                    </a>
-                                </td>
-                                <td class="px-5 py-3.5 font-semibold text-slate-800"><?= e($eo['customer_name']) ?></td>
-                                <td class="px-5 py-3.5 text-slate-500"><?= date('d M Y', strtotime($eo['created_at'])) ?></td>
-                                <td class="px-5 py-3.5 text-right font-bold text-slate-900"><?= format_currency($eo['total_amount']) ?></td>
-                                <td class="px-5 py-3.5 text-right font-bold text-emerald-600"><?= format_currency($avail) ?></td>
-                                <td class="px-5 py-3.5 text-right">
-                                    <form method="POST" action="<?= url('/admin/refunds.php') ?>" class="inline-flex items-center gap-2 justify-end" onsubmit="return confirm('Process this refund?')">
-                                        <?= csrf_field() ?>
-                                        <input type="hidden" name="order_id" value="<?= (int)$eo['id'] ?>">
-                                        <input type="number" name="amount" min="1" max="<?= $avail ?>" step="0.01" value="<?= $avail ?>" placeholder="Amount"
-                                               class="w-24 px-2 py-1 text-xs rounded-lg border border-slate-200 text-right font-bold">
-                                        <input type="text" name="reason" placeholder="Reason..." required
-                                               class="w-32 px-2 py-1 text-xs rounded-lg border border-slate-200">
-                                        <button type="submit" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs transition">
-                                            Refund
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
+    .ref-card-head {
+        padding: 15px 20px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .ref-card-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0;
+    }
+    .ref-count-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 700;
+    }
 
-    <!-- Refund History -->
-    <div class="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900">Refund Settlement History</h2>
-            <span class="text-xs text-slate-400"><?= count($refunds) ?> recorded</span>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <tr>
-                        <th class="px-5 py-3">Date</th>
-                        <th class="px-5 py-3">Order Ref</th>
-                        <th class="px-5 py-3">Reason</th>
-                        <th class="px-5 py-3">Status</th>
-                        <th class="px-5 py-3 text-right">Amount</th>
-                        <th class="px-5 py-3 text-right">Processed By</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    <?php if (empty($refunds)): ?>
-                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No refunds recorded in history.</td></tr>
-                    <?php else: ?>
-                        <?php foreach ($refunds as $rf): ?>
-                            <tr>
-                                <td class="px-5 py-3.5 text-slate-500 font-medium"><?= date('d M Y, h:i A', strtotime($rf['created_at'])) ?></td>
-                                <td class="px-5 py-3.5 font-bold text-slate-900"><?= e($rf['order_number'] ?? '-') ?></td>
-                                <td class="px-5 py-3.5 text-slate-700"><?= e($rf['reason']) ?></td>
-                                <td class="px-5 py-3.5">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 uppercase">
-                                        <?= e($rf['status']) ?>
-                                    </span>
-                                </td>
-                                <td class="px-5 py-3.5 text-right font-black text-rose-600"><?= format_currency($rf['amount']) ?></td>
-                                <td class="px-5 py-3.5 text-right text-slate-500"><?= e($rf['creator_name'] ?? 'System') ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
+    .ref-table-wrap { overflow-x: auto; }
+    .ref-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .ref-table th {
+        background: #f8fafc;
+        padding: 11px 16px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+    .ref-table td {
+        padding: 13px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        color: #334155;
+        vertical-align: middle;
+    }
+    .ref-table tbody tr:hover { background: #f8fafc; }
+    .ref-table tbody tr:last-child td { border-bottom: none; }
+
+    .ref-inline-form {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .ref-input-sm {
+        padding: 7px 10px;
+        border-radius: 9px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        color: #0f172a;
+        outline: none;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .ref-input-sm:focus {
+        border-color: #e11d48;
+        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12);
+    }
+    .ref-btn-refund {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 7px 13px;
+        border-radius: 9px;
+        border: none;
+        background: #e11d48;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background .15s;
+    }
+    .ref-btn-refund:hover { background: #be123c; }
+
+    .ref-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        border: 1px solid;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .ref-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+    }
+    .ref-order-link {
+        font-weight: 800;
+        color: #4f46e5;
+        text-decoration: none;
+    }
+    .ref-order-link:hover { text-decoration: underline; }
+</style>
+
+<div class="ref-wrap">
+
+  <!-- Header -->
+  <div class="ref-header">
+    <div>
+      <div class="ref-eyebrow">
+        <i data-lucide="rotate-ccw" style="width:14px;height:14px;"></i>
+        Returns &amp; Settlements
+      </div>
+      <h1 class="ref-title">Refunds Management</h1>
+      <p class="ref-subtitle">Process order returns, manage partial or full refund balances, and audit gateway settlements.</p>
     </div>
+  </div>
+
+  <!-- Summary KPIs -->
+  <div class="ref-kpi-grid">
+    <div class="ref-card ref-kpi ref-kpi-hero">
+      <span class="ref-kpi-icon" style="background:rgba(244,63,94,0.22);color:#fda4af;">
+        <i data-lucide="rotate-ccw" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="ref-kpi-label">Total Refunded</div>
+        <div class="ref-kpi-value"><?= format_currency($total_refunded) ?></div>
+      </div>
+    </div>
+    <div class="ref-card ref-kpi">
+      <span class="ref-kpi-icon" style="background:#fff1f2;color:#e11d48;">
+        <i data-lucide="shield-alert" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="ref-kpi-label">Refundable Orders</div>
+        <div class="ref-kpi-value"><?= number_format(count($eligible_orders)) ?></div>
+      </div>
+    </div>
+    <div class="ref-card ref-kpi">
+      <span class="ref-kpi-icon" style="background:#ecfdf5;color:#059669;">
+        <i data-lucide="wallet" style="width:20px;height:20px;"></i>
+      </span>
+      <div>
+        <div class="ref-kpi-label">Available Refund Pool</div>
+        <div class="ref-kpi-value"><?= format_currency($eligible_pool) ?></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Eligible Orders for Refund -->
+  <div class="ref-card">
+    <div class="ref-card-head">
+      <h2 class="ref-card-title">
+        <i data-lucide="shield-alert" style="width:16px;height:16px;color:#e11d48;"></i>
+        Orders Eligible for Refund
+      </h2>
+      <span class="ref-count-pill"><?= count($eligible_orders) ?> refundable orders</span>
+    </div>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Order Number</th>
+            <th>Customer</th>
+            <th>Order Date</th>
+            <th style="text-align:right;">Order Total</th>
+            <th style="text-align:right;">Available Refund</th>
+            <th style="text-align:right;">Process Refund</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (empty($eligible_orders)): ?>
+            <tr>
+              <td colspan="6" style="padding:40px 16px;text-align:center;color:#94a3b8;">
+                No refundable paid orders found.
+              </td>
+            </tr>
+          <?php else: ?>
+            <?php foreach ($eligible_orders as $eo): ?>
+              <?php $avail = (float)$eo['total_amount'] - (float)$eo['already_refunded']; ?>
+              <tr>
+                <td>
+                  <a href="<?= url('/admin/order-detail.php?id=' . (int)$eo['id']) ?>" class="ref-order-link">
+                    <?= e($eo['order_number']) ?>
+                  </a>
+                </td>
+                <td style="font-weight:700;color:#0f172a;"><?= e($eo['customer_name']) ?></td>
+                <td style="color:#64748b;white-space:nowrap;"><?= date('d M Y', strtotime($eo['created_at'])) ?></td>
+                <td style="text-align:right;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;">
+                  <?= format_currency($eo['total_amount']) ?>
+                </td>
+                <td style="text-align:right;font-weight:800;color:#059669;font-variant-numeric:tabular-nums;">
+                  <?= format_currency($avail) ?>
+                </td>
+                <td style="text-align:right;">
+                  <form method="POST" action="<?= url('/admin/refunds.php') ?>" class="ref-inline-form"
+                        onsubmit="return confirm('Process this refund?')">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="order_id" value="<?= (int)$eo['id'] ?>">
+                    <input type="number" name="amount" min="1" max="<?= $avail ?>" step="0.01" value="<?= $avail ?>"
+                           placeholder="Amount" class="ref-input-sm" style="width:105px;text-align:right;font-variant-numeric:tabular-nums;">
+                    <input type="text" name="reason" placeholder="Refund reason…" required
+                           class="ref-input-sm" style="width:170px;">
+                    <button type="submit" class="ref-btn-refund">
+                      <i data-lucide="rotate-ccw" style="width:12px;height:12px;"></i>
+                      Refund
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Refund Settlement History -->
+  <div class="ref-card">
+    <div class="ref-card-head">
+      <h2 class="ref-card-title">
+        <i data-lucide="history" style="width:16px;height:16px;color:#4f46e5;"></i>
+        Refund Settlement History
+      </h2>
+      <span class="ref-count-pill"><?= count($refunds) ?> recorded</span>
+    </div>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Order &amp; Gateway Ref</th>
+            <th>Customer</th>
+            <th>Reason</th>
+            <th>Status</th>
+            <th style="text-align:right;">Amount</th>
+            <th style="text-align:right;">Processed By</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (empty($refunds)): ?>
+            <tr>
+              <td colspan="7" style="padding:40px 16px;text-align:center;color:#94a3b8;">
+                No refunds recorded in history yet.
+              </td>
+            </tr>
+          <?php else: ?>
+            <?php foreach ($refunds as $rf): ?>
+              <tr>
+                <td style="color:#64748b;white-space:nowrap;">
+                  <?= date('d M Y, h:i A', strtotime($rf['created_at'])) ?>
+                </td>
+                <td>
+                  <div style="font-weight:800;color:#0f172a;"><?= e($rf['order_number'] ?? '—') ?></div>
+                  <?php if (!empty($rf['gateway_refund_id'])): ?>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#64748b;">
+                      <?= e($rf['gateway_refund_id']) ?>
+                    </div>
+                  <?php endif; ?>
+                </td>
+                <td style="font-weight:600;color:#334155;"><?= e($rf['customer_name'] ?? '—') ?></td>
+                <td style="color:#475569;max-width:280px;"><?= e($rf['reason']) ?></td>
+                <td><?= refStatusBadge((string)($rf['status'] ?? 'processed')) ?></td>
+                <td style="text-align:right;font-weight:800;color:#e11d48;font-variant-numeric:tabular-nums;">
+                  <?= format_currency($rf['amount']) ?>
+                </td>
+                <td style="text-align:right;color:#64748b;"><?= e($rf['creator_name'] ?? 'System') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
 </div>
 
 <?php require_once __DIR__ . '/../includes/admin-footer.php'; ?>
-

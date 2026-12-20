@@ -16,10 +16,11 @@ $minimal = $minimal ?? false;
     <title><?= isset($pageTitle) ? e(t($pageTitle)) . ' | ' . e(setting('site_name', 'Adkine Mobile Shopee')) : e(t('Authentication')) . ' | ' . e(setting('site_name', 'Adkine Mobile Shopee')) ?></title>
 
     <link rel="stylesheet" href="<?= e(asset('/public/assets/app.css')) ?>">
-    <script src="https://unpkg.com/lucide@0.468.0"></script>
+    <script src="<?= e(asset('/public/assets/lucide.min.js')) ?>"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
 
     <style>
         * { font-family: 'Plus Jakarta Sans', sans-serif; }

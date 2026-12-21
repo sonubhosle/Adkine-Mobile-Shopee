@@ -1,11 +1,11 @@
 -- phpMyAdmin SQL Dump
--- version 5.2.3
+-- version 5.2.1
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Nov 28, 2026 at 08:03 AM
--- Server version: 10.11.16-MariaDB
--- PHP Version: 8.5.12
+-- Generation Time: Dec 21, 2026 at 04:43 PM
+-- Server version: 10.4.32-MariaDB
+-- PHP Version: 8.2.12
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -48,7 +48,9 @@ CREATE TABLE `addresses` (
 
 INSERT INTO `addresses` (`id`, `user_id`, `full_name`, `phone`, `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `is_default`, `type`, `created_at`) VALUES
 (1, 4, 'John Doe', '9876543213', 'Flat 402, Sunshine Heights', 'MG Road, Indiranagar', 'Bengaluru', 'Karnataka', '560038', 1, 'shipping', '2026-11-13 11:16:33'),
-(2, 5, 'Priya Patel', '9876543214', 'B-12, Shanti Niketan', 'Satellite Road', 'Ahmedabad', 'Gujarat', '380015', 1, 'shipping', '2026-11-13 11:16:33');
+(2, 5, 'Priya Patel', '9876543214', 'B-12, Shanti Niketan', 'Satellite Road', 'Ahmedabad', 'Gujarat', '380015', 1, 'shipping', '2026-11-13 11:16:33'),
+(3, 6, 'sonu Bhosle', '+918080987767', '355', 'basmathg', 'basmath', 'Maharashtra', '431512', 1, 'shipping', '2026-11-30 14:25:47'),
+(4, 7, 'Amol', '8080987767', '431512', 'Socity Market Vaijwade Complex Basmath', 'Basmath', 'Maharashtra', '431512', 1, 'shipping', '2026-12-02 13:16:34');
 
 -- --------------------------------------------------------
 
@@ -118,7 +120,9 @@ CREATE TABLE `cart` (
 
 INSERT INTO `cart` (`id`, `user_id`, `session_id`, `created_at`, `updated_at`) VALUES
 (1, 1, 'd79e3dc4eb5bb6e1575b23790175f263', '2026-11-19 05:47:26', '2026-11-19 05:47:26'),
-(2, 1, '14d2e6a349ae68eba0085aa8053dde14', '2026-11-28 06:25:40', '2026-11-28 06:25:40');
+(2, 1, '14d2e6a349ae68eba0085aa8053dde14', '2026-11-28 06:25:40', '2026-11-28 06:25:40'),
+(3, NULL, 'f519634193934d18e8d421d543cc50b4', '2026-11-29 17:09:31', '2026-11-29 17:09:31'),
+(4, 7, '13579107a7e0253ed745a5bc7f3732dd', '2026-12-02 13:15:49', '2026-12-02 13:15:49');
 
 -- --------------------------------------------------------
 
@@ -175,6 +179,31 @@ INSERT INTO `categories` (`id`, `parent_id`, `name`, `slug`, `description`, `ima
 (7, NULL, 'Tempered Glass & Protection', 'tempered-glass', '9H scratch-resistant tempered glass and privacy protectors', 'cat_e1f8ee9564a6_1794911992.png', 7, 1, '2026-11-13 11:16:33'),
 (8, NULL, 'Batteries & Power Banks', 'batteries-powerbanks', 'High-capacity fast-charging power banks and original batteries', 'cat_4574a427d201_1794912054.png', 8, 1, '2026-11-13 11:16:33'),
 (9, NULL, 'Repair Spare Parts', 'spare-parts', 'OEM displays, camera modules, charging ports, and flex cables', 'cat_e1e4d660eff5_1794912024.png', 9, 1, '2026-11-13 11:16:33');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `cod_collections`
+--
+
+CREATE TABLE `cod_collections` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `order_id` int(10) UNSIGNED NOT NULL,
+  `delivery_agent_id` int(10) UNSIGNED DEFAULT NULL,
+  `collection_method` enum('cash','razorpay_link') NOT NULL,
+  `collection_status` enum('pending','collected','verified','reconciled','failed') NOT NULL DEFAULT 'pending',
+  `amount` decimal(12,2) NOT NULL,
+  `razorpay_payment_link_id` varchar(100) DEFAULT NULL,
+  `razorpay_payment_id` varchar(100) DEFAULT NULL,
+  `payment_url` varchar(500) DEFAULT NULL,
+  `collected_at` timestamp NULL DEFAULT NULL,
+  `verified_at` timestamp NULL DEFAULT NULL,
+  `reconciled_at` timestamp NULL DEFAULT NULL,
+  `reconciled_by` int(10) UNSIGNED DEFAULT NULL,
+  `notes` varchar(500) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -256,7 +285,7 @@ CREATE TABLE `inventory` (
 --
 
 INSERT INTO `inventory` (`id`, `product_id`, `variant_id`, `current_stock`, `min_stock_threshold`, `max_stock_threshold`, `location_rack`, `updated_at`) VALUES
-(19, 15, NULL, 10, 5, 100, 'Main Display', '2026-11-28 06:25:20');
+(19, 15, NULL, 8, 5, 100, 'Main Display', '2026-12-02 13:17:11');
 
 -- --------------------------------------------------------
 
@@ -284,7 +313,9 @@ CREATE TABLE `invoices` (
 --
 
 INSERT INTO `invoices` (`id`, `invoice_number`, `invoice_type`, `reference_id`, `user_id`, `subtotal`, `tax_amount`, `discount_amount`, `grand_total`, `pdf_path`, `status`, `issued_at`) VALUES
-(1, 'POS-20261119-214A', 'pos', 2, NULL, 1299.00, 198.15, 0.00, 1299.00, NULL, 'paid', '2026-11-19 05:22:19');
+(1, 'POS-20261119-214A', 'pos', 2, NULL, 1299.00, 198.15, 0.00, 1299.00, NULL, 'paid', '2026-11-19 05:22:19'),
+(2, 'INV-202611-0003', 'order', 3, 6, 14999.00, 2699.82, 0.00, 17698.82, NULL, 'issued', '2026-11-30 14:26:20'),
+(3, 'INV-202612-0004', 'order', 4, 7, 14999.00, 2699.82, 0.00, 17698.82, NULL, 'issued', '2026-12-02 13:17:11');
 
 -- --------------------------------------------------------
 
@@ -313,6 +344,7 @@ CREATE TABLE `orders` (
   `user_id` int(10) UNSIGNED NOT NULL,
   `shipping_address_id` int(10) UNSIGNED DEFAULT NULL,
   `billing_address_id` int(10) UNSIGNED DEFAULT NULL,
+  `delivery_agent_id` int(10) UNSIGNED DEFAULT NULL,
   `subtotal` decimal(12,2) NOT NULL DEFAULT 0.00,
   `discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `coupon_id` int(10) UNSIGNED DEFAULT NULL,
@@ -333,9 +365,46 @@ CREATE TABLE `orders` (
 -- Dumping data for table `orders`
 --
 
-INSERT INTO `orders` (`id`, `order_number`, `user_id`, `shipping_address_id`, `billing_address_id`, `subtotal`, `discount_amount`, `coupon_id`, `tax_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `shipping_notes`, `razorpay_order_id`, `razorpay_payment_id`, `created_at`, `updated_at`) VALUES
-(1, 'ORD-2026-1001', 4, 1, 1, 3499.00, 349.90, 1, 566.83, 0.00, 3715.93, 'razorpay', 'paid', 'delivered', NULL, 'order_N123456789abc', NULL, '2026-11-08 11:16:33', '2026-11-13 11:16:33'),
-(2, 'ORD-2026-1002', 5, 2, 2, 1499.00, 0.00, NULL, 269.82, 50.00, 1818.82, 'cod', 'paid', 'shipped', NULL, NULL, NULL, '2026-11-11 11:16:33', '2026-11-13 11:16:33');
+INSERT INTO `orders` (`id`, `order_number`, `user_id`, `shipping_address_id`, `billing_address_id`, `delivery_agent_id`, `subtotal`, `discount_amount`, `coupon_id`, `tax_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `shipping_notes`, `razorpay_order_id`, `razorpay_payment_id`, `created_at`, `updated_at`) VALUES
+(1, 'ORD-2026-1001', 4, 1, 1, NULL, 3499.00, 349.90, 1, 566.83, 0.00, 3715.93, 'razorpay', 'paid', 'delivered', NULL, 'order_N123456789abc', NULL, '2026-11-08 11:16:33', '2026-11-13 11:16:33'),
+(2, 'ORD-2026-1002', 5, 2, 2, NULL, 1499.00, 0.00, NULL, 269.82, 50.00, 1818.82, 'cod', 'paid', 'shipped', NULL, NULL, NULL, '2026-11-11 11:16:33', '2026-11-13 11:16:33'),
+(3, 'ORD-202611-C1182', 6, 3, 3, NULL, 14999.00, 0.00, NULL, 2699.82, 0.00, 17698.82, 'razorpay', 'paid', 'shipped', '', 'order_U6Q19Qi0gxQKvM', 'pay_U6Q1ROJvrx5iwm', '2026-11-30 14:26:20', '2026-11-30 14:31:03'),
+(4, 'ORD-202612-D8C38', 7, 4, 4, NULL, 14999.00, 0.00, NULL, 2699.82, 0.00, 17698.82, 'razorpay', 'paid', 'pending', '', 'order_U7BuGYoIWmlaIA', 'pay_U7BuZ1lIgZWmyH', '2026-12-02 13:17:11', '2026-12-02 13:17:11');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `order_cancellation_requests`
+--
+
+CREATE TABLE `order_cancellation_requests` (
+  `order_id` int(10) UNSIGNED NOT NULL,
+  `requested_by` int(10) UNSIGNED NOT NULL,
+  `reason` varchar(500) DEFAULT NULL,
+  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `reviewed_by` int(10) UNSIGNED DEFAULT NULL,
+  `review_note` varchar(500) DEFAULT NULL,
+  `requested_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `reviewed_at` timestamp NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `order_delivery_confirmations`
+--
+
+CREATE TABLE `order_delivery_confirmations` (
+  `order_id` int(10) UNSIGNED NOT NULL,
+  `code_hash` varchar(255) NOT NULL,
+  `attempts` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `expires_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `sent_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `confirmed_at` timestamp NULL DEFAULT NULL,
+  `confirmed_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -356,6 +425,14 @@ CREATE TABLE `order_items` (
   `total_price` decimal(12,2) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+--
+-- Dumping data for table `order_items`
+--
+
+INSERT INTO `order_items` (`id`, `order_id`, `product_id`, `variant_id`, `product_name`, `variant_name`, `sku`, `unit_price`, `quantity`, `total_price`) VALUES
+(3, 3, 15, NULL, 'BOLTT ACE 5G (Sky Blue, 64 GB)', NULL, 'GFHFYY', 14999.00, 1, 14999.00),
+(4, 4, 15, NULL, 'BOLTT ACE 5G (Sky Blue, 64 GB)', NULL, 'GFHFYY', 14999.00, 1, 14999.00);
+
 -- --------------------------------------------------------
 
 --
@@ -371,6 +448,15 @@ CREATE TABLE `order_status_history` (
   `changed_by` int(10) UNSIGNED DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `order_status_history`
+--
+
+INSERT INTO `order_status_history` (`id`, `order_id`, `old_status`, `new_status`, `comment`, `changed_by`, `created_at`) VALUES
+(1, 3, NULL, 'pending', 'Order placed successfully by customer.', 6, '2026-11-30 14:26:20'),
+(2, 3, 'pending', 'shipped', '', 1, '2026-11-30 14:31:03'),
+(3, 4, NULL, 'pending', 'Order placed successfully by customer.', 7, '2026-12-02 13:17:11');
 
 -- --------------------------------------------------------
 
@@ -392,6 +478,14 @@ CREATE TABLE `payments` (
   `gateway_response` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`gateway_response`)),
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `payments`
+--
+
+INSERT INTO `payments` (`id`, `order_id`, `repair_id`, `pos_sale_id`, `transaction_ref`, `payment_method`, `gateway`, `amount`, `currency`, `status`, `gateway_response`, `created_at`) VALUES
+(1, 3, NULL, NULL, 'pay_U6Q1ROJvrx5iwm', 'razorpay', 'razorpay', 17698.82, 'INR', 'captured', NULL, '2026-11-30 14:26:20'),
+(2, 4, NULL, NULL, 'pay_U7BuZ1lIgZWmyH', 'razorpay', 'razorpay', 17698.82, 'INR', 'captured', NULL, '2026-12-02 13:17:11');
 
 -- --------------------------------------------------------
 
@@ -545,8 +639,13 @@ CREATE TABLE `product_variants` (
   `sku` varchar(100) NOT NULL,
   `barcode` varchar(100) DEFAULT NULL,
   `variant_name` varchar(200) NOT NULL,
+  `model_number` varchar(100) DEFAULT NULL,
   `attributes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`attributes`)),
   `additional_price` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `base_price` decimal(12,2) DEFAULT NULL,
+  `sale_price` decimal(12,2) DEFAULT NULL,
+  `discount_percent` decimal(5,2) DEFAULT NULL,
+  `warranty_months` int(10) UNSIGNED DEFAULT NULL,
   `image` varchar(255) DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT 1,
   `created_at` timestamp NULL DEFAULT current_timestamp()
@@ -653,8 +752,9 @@ CREATE TABLE `repairs` (
 --
 
 INSERT INTO `repairs` (`id`, `repair_ticket_number`, `user_id`, `customer_name`, `customer_phone`, `customer_email`, `device_brand`, `device_model`, `device_imei_serial`, `device_password_pin`, `issue_type`, `issue_description`, `condition_notes`, `device_images`, `service_mode`, `pickup_address`, `assigned_technician_id`, `estimated_cost`, `advance_paid`, `final_cost`, `discount_amount`, `balance_due`, `status`, `customer_approval_status`, `customer_approval_at`, `priority`, `razorpay_order_id`, `created_at`, `updated_at`) VALUES
-(1, 'REP-2026-8001', 4, 'John Doe', '9876543213', 'john@example.com', 'Apple', 'iPhone 15 Pro', '356789102938475', NULL, 'screen_damage', 'Accidental drop cracked the front glass. Display shows vertical lines.', NULL, NULL, 'shop_visit', NULL, 2, 22500.00, 2000.00, 22500.00, 0.00, 20500.00, 'in_repair', 'approved', NULL, 'urgent', NULL, '2026-11-10 11:16:33', '2026-11-13 11:16:33'),
-(2, 'REP-2026-8002', 5, 'Priya Patel', '9876543214', 'priya@example.com', 'Samsung', 'Galaxy S24 Ultra', '359871234567890', NULL, 'battery_replacement', 'Battery draining fast from 80% to 15% within 3 hours. Needs original replacement.', NULL, NULL, 'pickup', NULL, 2, 4500.00, 0.00, 4500.00, 0.00, 4500.00, 'diagnosis_pending', 'pending', NULL, 'normal', NULL, '2026-11-12 11:16:33', '2026-11-13 11:16:33');
+(1, 'REP-2026-8001', 4, 'John Doe', '9876543213', 'john@example.com', 'Apple', 'iPhone 15 Pro', '356789102938475', NULL, 'screen_damage', 'Accidental drop cracked the front glass. Display shows vertical lines.', NULL, NULL, 'shop_visit', NULL, NULL, 22500.00, 2000.00, 22500.00, 0.00, 20500.00, 'completed', 'approved', NULL, 'urgent', NULL, '2026-11-10 11:16:33', '2026-12-03 14:08:20'),
+(2, 'REP-2026-8002', 5, 'Priya Patel', '9876543214', 'priya@example.com', 'Samsung', 'Galaxy S24 Ultra', '359871234567890', NULL, 'battery_replacement', 'Battery draining fast from 80% to 15% within 3 hours. Needs original replacement.', NULL, NULL, 'pickup', NULL, NULL, 4500.00, 0.00, 4500.00, 0.00, 4500.00, 'diagnosis_pending', 'pending', NULL, 'normal', NULL, '2026-11-12 11:16:33', '2026-11-13 11:16:33'),
+(3, 'REP-202612-A53F5', NULL, 'Sonu Bhosle', '8080987767', 'sbhosle1011@gmail.com', 'Apple', 'Galaxy', '', NULL, 'screen_damage', 'battery issue', '', NULL, 'shop_visit', '', NULL, 0.00, 0.00, 0.00, 0.00, 0.00, 'received', 'pending', NULL, 'normal', NULL, '2026-12-20 06:20:55', '2026-12-20 06:20:55');
 
 -- --------------------------------------------------------
 
@@ -701,6 +801,14 @@ CREATE TABLE `repair_history` (
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+--
+-- Dumping data for table `repair_history`
+--
+
+INSERT INTO `repair_history` (`id`, `repair_id`, `status_from`, `status_to`, `notes`, `images`, `updated_by`, `created_at`) VALUES
+(1, 1, 'in_repair', 'completed', 'Status changed from in_repair to completed', NULL, 1, '2026-12-03 14:08:20'),
+(2, 3, NULL, 'received', 'Device repair ticket submitted by customer.', NULL, NULL, '2026-12-20 06:20:55');
+
 -- --------------------------------------------------------
 
 --
@@ -725,7 +833,7 @@ CREATE TABLE `repair_parts` (
 --
 
 INSERT INTO `repair_parts` (`id`, `repair_id`, `product_id`, `variant_id`, `part_name`, `quantity`, `unit_cost`, `unit_price`, `added_by`, `created_at`) VALUES
-(1, 1, NULL, NULL, 'Original iPhone 15 Pro OLED Screen Assembly', 1, 14000.00, 19500.00, 2, '2026-11-13 11:16:33');
+(1, 1, NULL, NULL, 'Original iPhone 15 Pro OLED Screen Assembly', 1, 14000.00, 19500.00, NULL, '2026-11-13 11:16:33');
 
 -- --------------------------------------------------------
 
@@ -748,7 +856,8 @@ CREATE TABLE `roles` (
 INSERT INTO `roles` (`id`, `slug`, `name`, `description`, `created_at`) VALUES
 (1, 'admin', 'Super Administrator', 'Full access to ERP, financial reports, settings, and staff management', '2026-11-13 11:16:33'),
 (2, 'technician', 'Repair Technician', 'Inspect, diagnose, update repair tickets, and allocate parts', '2026-11-13 11:16:33'),
-(3, 'customer', 'Registered Customer', 'Browse store, place orders, book device repairs, track tickets', '2026-11-13 11:16:33');
+(3, 'customer', 'Registered Customer', 'Browse store, place orders, book device repairs, track tickets', '2026-11-13 11:16:33'),
+(4, 'delivery_agent', 'Delivery Agent', 'Deliver assigned orders and request customer delivery confirmation', '2026-12-02 13:50:18');
 
 -- --------------------------------------------------------
 
@@ -817,10 +926,18 @@ INSERT INTO `settings` (`id`, `setting_group`, `setting_key`, `setting_value`, `
 (15, 'mail', 'smtp_port', '587', 1, '2026-11-13 11:16:33'),
 (16, 'mail', 'smtp_encryption', 'tls', 1, '2026-11-13 11:16:33'),
 (17, 'mail', 'smtp_username', 'alerts@apexmobilehub.com', 0, '2026-11-13 11:16:33'),
-(18, 'mail', 'smtp_password', '', 0, '2026-11-13 11:16:33'),
+(18, 'mail', 'smtp_password', 'gtodglcgddtsibpl', 0, '2026-12-02 18:22:28'),
 (19, 'mail', 'mail_from_name', 'Apex Mobile Hub', 1, '2026-11-13 11:16:33'),
 (20, 'repair', 'diagnosis_fee', '350.00', 1, '2026-11-13 11:16:33'),
-(21, 'repair', 'pickup_charge', '150.00', 1, '2026-11-13 11:16:33');
+(21, 'repair', 'pickup_charge', '150.00', 1, '2026-11-13 11:16:33'),
+(22, 'payment', 'razorpay_webhook_secret', '7hNhyEzRtG_cDzj', 1, '2026-12-02 18:22:28'),
+(23, 'mail', 'mail_driver', 'smtp', 1, '2026-12-02 18:22:28'),
+(24, 'mail', 'smtp_from_email', 'kondajibokhare@gmail.com', 1, '2026-12-02 18:22:28'),
+(25, 'sms', 'sms_driver', 'http', 1, '2026-12-02 18:22:28'),
+(26, 'sms', 'sms_provider', 'fast2sms', 1, '2026-12-02 18:22:28'),
+(27, 'sms', 'sms_gateway_url', 'https://www.fast2sms.com/dev/bulkV2', 1, '2026-12-02 18:22:28'),
+(28, 'sms', 'sms_api_key', 'hazglK3ZgcPjNC6ANdnhrkQN4W8hgdcFxXOpJAaH1znVYmVsDK8P9LzeK9PRRZAfAT8MlgDnBLvdajeg', 1, '2026-12-02 18:22:28'),
+(29, 'sms', 'sms_sender_id', 'Adkine Mobile Shopee', 1, '2026-12-02 18:22:28');
 
 -- --------------------------------------------------------
 
@@ -847,7 +964,9 @@ CREATE TABLE `stock_movements` (
 --
 
 INSERT INTO `stock_movements` (`id`, `product_id`, `variant_id`, `movement_type`, `quantity`, `cost_per_unit`, `reference_id`, `reference_type`, `notes`, `created_by`, `created_at`) VALUES
-(7, 15, NULL, '', 10, 13999.00, 'OPENING', 'system', 'Opening inventory', 1, '2026-11-28 06:25:20');
+(7, 15, NULL, '', 10, 13999.00, 'OPENING', 'system', 'Opening inventory', 1, '2026-11-28 06:25:20'),
+(8, 15, NULL, 'online_order', -1, 13999.00, 'ORD-202611-C1182', 'system', 'Order fulfillment #ORD-202611-C1182', 6, '2026-11-30 14:26:20'),
+(9, 15, NULL, 'online_order', -1, 13999.00, 'ORD-202612-D8C38', 'system', 'Order fulfillment #ORD-202612-D8C38', 7, '2026-12-02 13:17:11');
 
 -- --------------------------------------------------------
 
@@ -891,6 +1010,7 @@ CREATE TABLE `users` (
   `password_hash` varchar(255) NOT NULL,
   `status` enum('active','pending_otp','suspended') DEFAULT 'active',
   `email_verified_at` timestamp NULL DEFAULT NULL,
+  `two_factor_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `avatar` varchar(255) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
@@ -900,11 +1020,31 @@ CREATE TABLE `users` (
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `role_id`, `full_name`, `email`, `phone`, `password_hash`, `status`, `email_verified_at`, `avatar`, `created_at`, `updated_at`) VALUES
-(1, 1, 'Store Administrator', 'admin@mobileshop.com', '9876543210', '$2y$10$/Mib3OwL1Md5kK2Cd3fwiuzkZ/0dFCXNgcKm.Pby0YCT5SeUj6DVO', 'active', '2026-11-13 11:16:33', NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
-(2, 2, 'Vikram Sharma (Technician)', 'tech@mobileshop.com', '9876543211', '$2y$10$QqhxqR4SBJ3QncZn9QnmCuGeYMfRiq9jbUYtE2xibiImrl//4yoEy', 'active', '2026-11-13 11:16:33', NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
-(4, 3, 'John Doe', 'john@example.com', '9876543213', '$2y$10$63rIOT00.p8pCbZyNPJ20.rh37SYItxKSpwGnRyCNm6bhkGqXE6Eu', 'active', '2026-11-13 11:16:33', NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
-(5, 3, 'Priya Patel', 'priya@example.com', '9876543214', '$2y$10$63rIOT00.p8pCbZyNPJ20.rh37SYItxKSpwGnRyCNm6bhkGqXE6Eu', 'active', '2026-11-13 11:16:33', NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33');
+INSERT INTO `users` (`id`, `role_id`, `full_name`, `email`, `phone`, `password_hash`, `status`, `email_verified_at`, `two_factor_enabled`, `avatar`, `created_at`, `updated_at`) VALUES
+(1, 1, 'Store Administrator', 'admin@mobileshop.com', '9876543210', '$2y$10$/Mib3OwL1Md5kK2Cd3fwiuzkZ/0dFCXNgcKm.Pby0YCT5SeUj6DVO', 'active', '2026-11-13 11:16:33', 0, NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
+(4, 3, 'John Doe', 'john@example.com', '9876543213', '$2y$10$63rIOT00.p8pCbZyNPJ20.rh37SYItxKSpwGnRyCNm6bhkGqXE6Eu', 'active', '2026-11-13 11:16:33', 0, NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
+(5, 3, 'Priya Patel', 'priya@example.com', '9876543214', '$2y$10$63rIOT00.p8pCbZyNPJ20.rh37SYItxKSpwGnRyCNm6bhkGqXE6Eu', 'active', '2026-11-13 11:16:33', 0, NULL, '2026-11-13 11:16:33', '2026-11-13 11:16:33'),
+(6, 3, 'sonu Bhosle', 'sbhosle1011@gmail.com', '+918080987767', '$2y$10$wM9Vorr476uSMXd.uqaKVeDhO3yti2g2Q9.c.BtazVnb10Jc4x3.G', 'active', '2026-11-30 13:27:54', 0, NULL, '2026-11-30 13:27:54', '2026-11-30 13:27:54'),
+(7, 3, 'Amol', 'sonubhosle797@gmail.com', '8080987767', '$2y$10$UIzpU1kP3El4SRQZts4EW.k0NRsxfUPPX7LC2zUrhLDf7kGyi0JFi', 'active', '2026-12-02 13:15:37', 0, NULL, '2026-12-02 13:15:01', '2026-12-02 13:15:37'),
+(8, 1, 'Sonu Bhosle', 'bhoslesonu010@gmail.com', '8080987767', '$2y$10$0o..osgeheknkriVUs2oT.dvH.lPVFPG46R3iGhRzlG2tpFWuCaFO', 'active', '2026-12-02 18:06:50', 0, NULL, '2026-12-02 18:06:50', '2026-12-02 18:06:50');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `user_notification_preferences`
+--
+
+CREATE TABLE `user_notification_preferences` (
+  `user_id` int(10) UNSIGNED NOT NULL,
+  `preferred_language` enum('en','mr') NOT NULL DEFAULT 'en',
+  `email_updates` tinyint(1) NOT NULL DEFAULT 1,
+  `sms_updates` tinyint(1) NOT NULL DEFAULT 1,
+  `email_marketing` tinyint(1) NOT NULL DEFAULT 0,
+  `sms_marketing` tinyint(1) NOT NULL DEFAULT 0,
+  `sms_security` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -919,10 +1059,17 @@ CREATE TABLE `user_otps` (
   `otp_code` varchar(255) NOT NULL,
   `type` enum('registration','password_reset','login') NOT NULL,
   `attempts` tinyint(3) UNSIGNED DEFAULT 0,
-  `expires_at` timestamp NOT NULL,
+  `expires_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `is_used` tinyint(1) DEFAULT 0,
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `user_otps`
+--
+
+INSERT INTO `user_otps` (`id`, `user_id`, `email`, `otp_code`, `type`, `attempts`, `expires_at`, `is_used`, `created_at`) VALUES
+(1, 7, 'sonubhosle797@gmail.com', '$2y$10$Ecbh/qSMdMjxXx2kmM45iOUHkpLyfs/WHybq88IQgjL/cp/Ym9w/W', 'registration', 0, '2026-12-02 13:15:37', 1, '2026-12-02 13:15:01');
 
 -- --------------------------------------------------------
 
@@ -940,6 +1087,14 @@ CREATE TABLE `webhook_events` (
   `error_message` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `webhook_events`
+--
+
+INSERT INTO `webhook_events` (`id`, `gateway`, `event_id`, `event_type`, `payload`, `status`, `error_message`, `created_at`) VALUES
+(1, 'razorpay', 'U6Q1WVtkvbrzE7', 'payment.captured', '{\"entity\":\"event\",\"account_id\":\"acc_OSaC9oKwStSPSn\",\"event\":\"payment.captured\",\"contains\":[\"payment\"],\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_U6Q1ROJvrx5iwm\",\"entity\":\"payment\",\"amount\":1769882,\"currency\":\"INR\",\"status\":\"captured\",\"order_id\":\"order_U6Q19Qi0gxQKvM\",\"invoice_id\":null,\"international\":false,\"method\":\"netbanking\",\"amount_refunded\":0,\"refund_status\":null,\"captured\":true,\"description\":\"Order Payment - 1 Items\",\"card_id\":null,\"bank\":\"BARB_R\",\"wallet\":null,\"vpa\":null,\"email\":\"sbhosle1011@gmail.com\",\"contact\":\"+918080987767\",\"notes\":{\"user_id\":\"6\"},\"fee\":41770,\"tax\":6372,\"error_code\":null,\"error_description\":null,\"error_source\":null,\"error_step\":null,\"error_reason\":null,\"acquirer_data\":{\"bank_transaction_id\":\"9783753\"},\"created_at\":1796048681,\"reward\":null,\"base_amount\":1769882}}},\"created_at\":1796048685}', 'failed', 'Unknown column \'payment_status\' in \'where clause\'', '2026-11-30 14:26:10'),
+(2, 'razorpay', 'U6Q1WmuQ5IrEmd', 'order.paid', '{\"entity\":\"event\",\"account_id\":\"acc_OSaC9oKwStSPSn\",\"event\":\"order.paid\",\"contains\":[\"payment\",\"order\"],\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_U6Q1ROJvrx5iwm\",\"entity\":\"payment\",\"amount\":1769882,\"currency\":\"INR\",\"status\":\"captured\",\"order_id\":\"order_U6Q19Qi0gxQKvM\",\"invoice_id\":null,\"international\":false,\"method\":\"netbanking\",\"amount_refunded\":0,\"refund_status\":null,\"captured\":true,\"description\":\"Order Payment - 1 Items\",\"card_id\":null,\"bank\":\"BARB_R\",\"wallet\":null,\"vpa\":null,\"email\":\"sbhosle1011@gmail.com\",\"contact\":\"+918080987767\",\"notes\":{\"user_id\":\"6\"},\"fee\":41770,\"tax\":6372,\"error_code\":null,\"error_description\":null,\"error_source\":null,\"error_step\":null,\"error_reason\":null,\"acquirer_data\":{\"bank_transaction_id\":\"9783753\"},\"created_at\":1796048681,\"reward\":null}},\"order\":{\"entity\":{\"id\":\"order_U6Q19Qi0gxQKvM\",\"entity\":\"order\",\"amount\":1769882,\"amount_paid\":1769882,\"amount_due\":0,\"currency\":\"INR\",\"receipt\":\"rcpt_1796048747\",\"offer_id\":null,\"status\":\"paid\",\"attempts\":1,\"notes\":{\"user_id\":\"6\"},\"created_at\":1796048664,\"description\":null,\"checkout\":null}}},\"created_at\":1796048685}', 'failed', 'Unknown column \'payment_status\' in \'where clause\'', '2026-11-30 14:26:10');
 
 --
 -- Indexes for dumped tables
@@ -991,6 +1146,17 @@ ALTER TABLE `categories`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `slug` (`slug`),
   ADD KEY `idx_category_parent` (`parent_id`);
+
+--
+-- Indexes for table `cod_collections`
+--
+ALTER TABLE `cod_collections`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_cod_collection_order` (`order_id`),
+  ADD UNIQUE KEY `uk_cod_collection_link` (`razorpay_payment_link_id`),
+  ADD KEY `idx_cod_collection_status` (`collection_status`,`collected_at`),
+  ADD KEY `fk_cod_collection_agent` (`delivery_agent_id`),
+  ADD KEY `fk_cod_collection_reconciled_by` (`reconciled_by`);
 
 --
 -- Indexes for table `coupons`
@@ -1047,7 +1213,25 @@ ALTER TABLE `orders`
   ADD KEY `idx_orders_payment_status` (`payment_status`),
   ADD KEY `fk_orders_coupon` (`coupon_id`),
   ADD KEY `fk_orders_ship_addr` (`shipping_address_id`),
-  ADD KEY `fk_orders_bill_addr` (`billing_address_id`);
+  ADD KEY `fk_orders_bill_addr` (`billing_address_id`),
+  ADD KEY `idx_orders_delivery_agent` (`delivery_agent_id`);
+
+--
+-- Indexes for table `order_cancellation_requests`
+--
+ALTER TABLE `order_cancellation_requests`
+  ADD PRIMARY KEY (`order_id`),
+  ADD KEY `fk_ocr_requester` (`requested_by`),
+  ADD KEY `fk_ocr_reviewer` (`reviewed_by`),
+  ADD KEY `idx_ocr_status` (`status`,`requested_at`);
+
+--
+-- Indexes for table `order_delivery_confirmations`
+--
+ALTER TABLE `order_delivery_confirmations`
+  ADD PRIMARY KEY (`order_id`),
+  ADD KEY `fk_odc_confirmed_by` (`confirmed_by`),
+  ADD KEY `idx_odc_confirmation` (`confirmed_at`,`expires_at`);
 
 --
 -- Indexes for table `order_items`
@@ -1243,6 +1427,12 @@ ALTER TABLE `users`
   ADD KEY `idx_users_status` (`status`);
 
 --
+-- Indexes for table `user_notification_preferences`
+--
+ALTER TABLE `user_notification_preferences`
+  ADD PRIMARY KEY (`user_id`);
+
+--
 -- Indexes for table `user_otps`
 --
 ALTER TABLE `user_otps`
@@ -1266,7 +1456,7 @@ ALTER TABLE `webhook_events`
 -- AUTO_INCREMENT for table `addresses`
 --
 ALTER TABLE `addresses`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `audit_logs`
@@ -1284,19 +1474,25 @@ ALTER TABLE `brands`
 -- AUTO_INCREMENT for table `cart`
 --
 ALTER TABLE `cart`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `cart_items`
 --
 ALTER TABLE `cart_items`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `categories`
 --
 ALTER TABLE `categories`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+
+--
+-- AUTO_INCREMENT for table `cod_collections`
+--
+ALTER TABLE `cod_collections`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `coupons`
@@ -1320,7 +1516,7 @@ ALTER TABLE `inventory`
 -- AUTO_INCREMENT for table `invoices`
 --
 ALTER TABLE `invoices`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `login_attempts`
@@ -1332,25 +1528,25 @@ ALTER TABLE `login_attempts`
 -- AUTO_INCREMENT for table `orders`
 --
 ALTER TABLE `orders`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `order_items`
 --
 ALTER TABLE `order_items`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `order_status_history`
 --
 ALTER TABLE `order_status_history`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `payments`
 --
 ALTER TABLE `payments`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `permissions`
@@ -1410,7 +1606,7 @@ ALTER TABLE `refunds`
 -- AUTO_INCREMENT for table `repairs`
 --
 ALTER TABLE `repairs`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `repair_estimates`
@@ -1422,7 +1618,7 @@ ALTER TABLE `repair_estimates`
 -- AUTO_INCREMENT for table `repair_history`
 --
 ALTER TABLE `repair_history`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `repair_parts`
@@ -1434,7 +1630,7 @@ ALTER TABLE `repair_parts`
 -- AUTO_INCREMENT for table `roles`
 --
 ALTER TABLE `roles`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `role_permissions`
@@ -1446,13 +1642,13 @@ ALTER TABLE `role_permissions`
 -- AUTO_INCREMENT for table `settings`
 --
 ALTER TABLE `settings`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=30;
 
 --
 -- AUTO_INCREMENT for table `stock_movements`
 --
 ALTER TABLE `stock_movements`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT for table `suppliers`
@@ -1464,19 +1660,19 @@ ALTER TABLE `suppliers`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
 
 --
 -- AUTO_INCREMENT for table `user_otps`
 --
 ALTER TABLE `user_otps`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `webhook_events`
 --
 ALTER TABLE `webhook_events`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- Constraints for dumped tables
@@ -1515,6 +1711,14 @@ ALTER TABLE `categories`
   ADD CONSTRAINT `fk_category_parent` FOREIGN KEY (`parent_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL;
 
 --
+-- Constraints for table `cod_collections`
+--
+ALTER TABLE `cod_collections`
+  ADD CONSTRAINT `fk_cod_collection_agent` FOREIGN KEY (`delivery_agent_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_cod_collection_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_cod_collection_reconciled_by` FOREIGN KEY (`reconciled_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
 -- Constraints for table `expenses`
 --
 ALTER TABLE `expenses`
@@ -1539,8 +1743,24 @@ ALTER TABLE `invoices`
 ALTER TABLE `orders`
   ADD CONSTRAINT `fk_orders_bill_addr` FOREIGN KEY (`billing_address_id`) REFERENCES `addresses` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_orders_coupon` FOREIGN KEY (`coupon_id`) REFERENCES `coupons` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_orders_delivery_agent` FOREIGN KEY (`delivery_agent_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_orders_ship_addr` FOREIGN KEY (`shipping_address_id`) REFERENCES `addresses` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
+
+--
+-- Constraints for table `order_cancellation_requests`
+--
+ALTER TABLE `order_cancellation_requests`
+  ADD CONSTRAINT `fk_ocr_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_ocr_requester` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_ocr_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `order_delivery_confirmations`
+--
+ALTER TABLE `order_delivery_confirmations`
+  ADD CONSTRAINT `fk_odc_confirmed_by` FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_odc_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `order_items`
@@ -1672,6 +1892,12 @@ ALTER TABLE `stock_movements`
 --
 ALTER TABLE `users`
   ADD CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`);
+
+--
+-- Constraints for table `user_notification_preferences`
+--
+ALTER TABLE `user_notification_preferences`
+  ADD CONSTRAINT `fk_notification_preferences_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `user_otps`

@@ -123,8 +123,10 @@ RewriteRule ^(.*)$ $1.php [L,QSA]
     </FilesMatch>
 
     <FilesMatch "\.php$">
-        Header set Cache-Control "private, no-cache, no-store, must-revalidate"
-        Header set Pragma "no-cache"
+        # Keep personalized responses private, but allow browser back/forward cache.
+        # This avoids re-downloading a full page when a shopper returns to it.
+        Header set Cache-Control "private, no-cache, must-revalidate"
+        Header unset Pragma
     </FilesMatch>
 
 </IfModule>

@@ -1,5 +1,6 @@
+<?php if (current_language() === 'mr'): ?>
 <script>
-    window.mobileShopLocale = <?= json_encode(current_language(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.mobileShopLocale = 'mr';
     window.mobileShopTranslations = <?= json_encode(mobile_shop_translations(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     (function () {
         if (window.mobileShopLocale) {
@@ -104,3 +105,4 @@
         });
     })();
 </script>
+<?php endif; ?>

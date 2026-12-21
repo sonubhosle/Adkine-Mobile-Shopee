@@ -1,6 +1,7 @@
 /includes/config.local.php
 /database/backups/*.sql
 /cache/*.php
+/cache/rate-limit/
 !/cache/.gitkeep
 /uploads/uploads/
 /node_modules/

@@ -142,7 +142,7 @@
             <div class="hero-masonry">
                 <!-- 1. Smartphones Card -->
                 <div class="hero-offer-card hero-offer-phone group">
-                    <img src="https://i.postimg.cc/q7Gw9WrD/Gemini-Generated-Image-84e9dn84e9dn84e9.png" alt="Shop smartphones" fetchpriority="high">
+                    <img src="<?= url('/public/assets/hero/smartphones.png') ?>" alt="Shop smartphones" fetchpriority="high">
                     <div class="hero-card-overlay"></div>
                     <div class="absolute bottom-0 left-0 right-0 z-10 p-3 sm:p-4">
                         <span class="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-blue-300 drop-shadow-sm mb-0.5">
@@ -161,7 +161,7 @@
 
                 <!-- 2. Repairs Card -->
                 <div class="hero-offer-card hero-offer-repair group">
-                    <img src="https://i.postimg.cc/wjCn6CSz/Gemini-Generated-Image-ozemd5ozemd5ozem.png" alt="Book a phone repair" loading="lazy" decoding="async">
+                    <img src="<?= url('/public/assets/hero/repair.png') ?>" alt="Book a phone repair" loading="lazy" decoding="async">
                     <div class="hero-card-overlay"></div>
                     <div class="absolute bottom-0 left-0 right-0 z-10 p-3 sm:p-4">
                         <span class="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-emerald-300 drop-shadow-sm mb-0.5">
@@ -180,7 +180,7 @@
 
                 <!-- 3. Audio & Gadgets Card -->
                 <div class="hero-offer-card hero-offer-audio group">
-                    <img src="https://i.postimg.cc/zvGBXb47/Gemini-Generated-Image-asgmyiasgmyiasgm.png" loading="lazy" decoding="async">
+                    <img src="<?= url('/public/assets/hero/audio.png') ?>" alt="Shop audio and gadgets" loading="lazy" decoding="async">
                     <div class="hero-card-overlay"></div>
                     <div class="absolute bottom-0 left-0 right-0 z-10 p-3 sm:p-4">
                         <span class="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-violet-300 drop-shadow-sm mb-0.5">
@@ -199,7 +199,7 @@
 
                 <!-- 4. Accessories Card -->
                 <div class="hero-offer-card hero-offer-accessories group">
-                    <img src="https://i.postimg.cc/4xZ0K6WY/Gemini-Generated-Image-qawmpxqawmpxqawm.png" alt="Browse phone accessories" loading="lazy" decoding="async">
+                    <img src="<?= url('/public/assets/hero/accessories.png') ?>" alt="Browse phone accessories" loading="lazy" decoding="async">
                     <div class="hero-card-overlay"></div>
                     <div class="absolute bottom-0 left-0 right-0 z-10 p-3 sm:p-4">
                         <span class="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-amber-300 drop-shadow-sm mb-0.5">
@@ -218,7 +218,7 @@
 
                 <!-- 5. Special Offers Card -->
                 <div class="hero-offer-card hero-offer-special group">
-                    <img src="https://images.unsplash.com/photo-1607082349566-187342175e2f?auto=format&fit=crop&w=700&q=85" alt="Discover current mobile shop offers" loading="lazy" decoding="async">
+                    <img src="<?= url('/public/assets/hero/offers.jpg') ?>" alt="Discover current mobile shop offers" loading="lazy" decoding="async">
                     <div class="hero-card-overlay"></div>
                     <div class="absolute bottom-0 left-0 right-0 z-10 p-4 sm:p-5">
                         <span class="inline-flex items-center gap-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-rose-300 bg-rose-500/20 border border-rose-400/30 px-2.5 py-0.5 rounded-full mb-1.5 backdrop-blur-xs">

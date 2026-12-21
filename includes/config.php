@@ -44,6 +44,13 @@ define('LOGS_PATH', ROOT_PATH . '/logs');
 define('SESSION_NAME', (string) config_value('SESSION_NAME', 'APEX_SESSION'));
 define('SESSION_LIFETIME', (int) config_value('SESSION_LIFETIME', 86400));
 
+// Request-wide rate limiting (per source IP). Override with environment values
+// when deploying behind a higher-traffic web server or a trusted proxy.
+define('RATE_LIMIT_ENABLED', config_bool('RATE_LIMIT_ENABLED', true));
+define('RATE_LIMIT_WINDOW_SECONDS', max(1, (int) config_value('RATE_LIMIT_WINDOW_SECONDS', 60)));
+define('RATE_LIMIT_REQUESTS_PER_WINDOW', max(1, (int) config_value('RATE_LIMIT_REQUESTS_PER_WINDOW', 180)));
+define('RATE_LIMIT_WRITE_REQUESTS_PER_WINDOW', max(1, (int) config_value('RATE_LIMIT_WRITE_REQUESTS_PER_WINDOW', 60)));
+
 // Authentication
 define('OTP_EXPIRY_MINUTES', (int) config_value('OTP_EXPIRY_MINUTES', 10));
 define('OTP_MAX_ATTEMPTS', (int) config_value('OTP_MAX_ATTEMPTS', 4));
@@ -75,3 +82,5 @@ if (!ini_get('zlib.output_compression')) {
     ini_set('zlib.output_compression', '1');
     ini_set('zlib.output_compression_level', '6');
 }
+
+require_once __DIR__ . '/request-guard.php';

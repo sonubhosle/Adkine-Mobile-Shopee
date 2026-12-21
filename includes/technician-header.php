@@ -7,8 +7,11 @@
     <title><?= isset($title) ? e(t($title)) . ' | ' . e(t('Technician Workbench')) : e(t('Technician Workbench')) . ' | ' . e(setting('site_name', 'Adkine Mobile Shopee')) ?></title>
 
     <link rel="stylesheet" href="<?= e(asset('/public/assets/app.css')) ?>">
-    <script src="https://unpkg.com/lucide@0.468.0"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="<?= e(asset('/public/assets/lucide.min.js')) ?>"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
     <style>
         body { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
         html, body { overflow-x: hidden; }

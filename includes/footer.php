@@ -153,6 +153,9 @@
                         <li><a href="<?= url('/faq.php') ?>" class="hover:text-white transition">FAQs</a></li>
                         <li><a href="<?= url('/shipping.php') ?>" class="hover:text-white transition">Shipping Policy</a></li>
                         <li><a href="<?= url('/returns.php') ?>" class="hover:text-white transition">Returns &amp; Warranty</a></li>
+                        <li><a href="<?= url('/privacy-policy.php') ?>" class="hover:text-white transition">Privacy Policy</a></li>
+                        <li><a href="<?= url('/payment-returns.php') ?>" class="hover:text-white transition">Payment &amp; Returns</a></li>
+                        <li><a href="<?= url('/terms-conditions.php') ?>" class="hover:text-white transition">Terms &amp; Conditions</a></li>
                         <li><a href="<?= url('/track-order.php') ?>" class="hover:text-white transition">Order Tracking</a></li>
                     </ul>
                 </div>

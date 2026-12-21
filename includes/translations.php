@@ -2,7 +2,13 @@
 
 function mobile_shop_translations(): array
 {
-    return [
+    static $translations = null;
+
+    if ($translations !== null) {
+        return $translations;
+    }
+
+    return $translations = [
         'Language' => 'भाषा',
         'Choose language' => 'भाषा निवडा',
         'Skip to main content' => 'मुख्य मजकुराकडे जा',
@@ -175,6 +181,8 @@ function mobile_shop_translations(): array
         'Strength:' => 'पासवर्डची ताकद:',
         'Terms' => 'अटी',
         'Privacy Policy' => 'गोपनीयता धोरण',
+        'Payment & Returns' => 'पेमेंट आणि परतावा',
+        'Terms & Conditions' => 'अटी आणि नियम',
         'HAVE AN ACCOUNT?' => 'आधीपासून खाते आहे?',
         'Forgot password' => 'पासवर्ड विसरलात',
         'Enter the email address linked to your store account. We’ll send you a secure, one-time reset code.' => 'तुमच्या खात्याशी जोडलेला ईमेल पत्ता टाका. आम्ही तुम्हाला सुरक्षित, एकदाच वापरता येणारा रीसेट कोड पाठवू.',

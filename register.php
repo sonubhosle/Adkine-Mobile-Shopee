@@ -196,7 +196,7 @@ require_once __DIR__ . '/includes/auth-header.php';
         <div class="flex items-start gap-2 pt-0.5">
             <input type="checkbox" required id="terms" class="w-3.5 h-3.5 mt-0.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 shrink-0">
             <label for="terms" class="text-[11px] text-slate-500 leading-snug cursor-pointer">
-                I agree to the <a href="#" class="text-blue-600 hover:underline font-semibold">Terms</a> &amp; <a href="#" class="text-blue-600 hover:underline font-semibold">Privacy Policy</a>.
+                I agree to the <a href="<?= e(url('/terms-conditions.php')) ?>" class="text-blue-600 hover:underline font-semibold">Terms</a> &amp; <a href="<?= e(url('/privacy-policy.php')) ?>" class="text-blue-600 hover:underline font-semibold">Privacy Policy</a>.
             </label>
         </div>
 
